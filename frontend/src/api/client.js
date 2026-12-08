@@ -32,8 +32,7 @@ export async function syncRepos() {
 
 export async function getTree(sessionId) {
   const res = await fetch(`${BASE}/repo/tree/${sessionId}`);
-  if (!res.ok) throw new Error("Failed to fetch tree");
-  return res.json();
+  return jsonOrThrow(res, "Failed to fetch tree");
 }
 
 export async function getSessionUsage(sessionId) {

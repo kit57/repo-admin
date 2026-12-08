@@ -90,6 +90,11 @@ export default function App() {
             <>
               <div className="dot" />
               {repo.partial ? "partial index" : "indexed"} · {repo.file_count?.toLocaleString()} files
+              {repo.truncated && (
+                <span style={{ color: "#fbbf24", marginLeft: 8 }}>
+                  GitHub returned a truncated file tree
+                </span>
+              )}
               {repo.partial && repo.indexing?.failed_files?.length > 0 && (
                 <button type="button" onClick={retryFailedFiles} style={{ marginLeft: 8 }} className="load-btn small">
                   Retry failed

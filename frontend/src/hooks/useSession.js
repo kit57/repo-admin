@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef } from "react";
-import { loadRepo, streamChat, clearSession, getSessionUsage } from "../api/client";
+import { loadRepo, streamChat, clearSession, getSessionUsage, getTree } from "../api/client";
 
 export function useSession() {
   const [sessionId] = useState(() => crypto.randomUUID());
@@ -19,7 +19,13 @@ export function useSession() {
       if (repo?.meta.full_name?.toLowerCase() !== data.meta.full_name.toLowerCase()) {
         setContextFiles([]);
       }
-      setRepo(data);
+      try {
+        const treeData = await getTree(sessionId);
+        setRepo({ ...data, tree: treeData.tree, truncated: treeData.truncated });
+      } catch (treeError) {
+        setError(treeError.message);
+        setRepo({ ...data, tree: [] });
+      }
       const failedFiles = data.indexing?.failed_files || data.failed_files || [];
       const partialMessage = data.partial
         ? `Partial index: ${data.file_count} files indexed, ${data.indexing?.failed ?? failedFiles.length} failed, ${data.indexing?.skipped ?? data.skipped_files?.length ?? 0} skipped. Retry the failed files to finish loading the repo.`

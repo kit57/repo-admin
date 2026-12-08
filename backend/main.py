@@ -132,7 +132,9 @@ async def load_repo(req: LoadRepoRequest):
         raise HTTPException(status_code=400, detail=str(e))
 
     try:
-        tree = await github.get_tree(owner, repo_name)
+        tree_result = await github.get_tree(owner, repo_name)
+        tree = tree_result.nodes
+        tree_truncated = tree_result.truncated
         if req.retry_failed:
             session_state = sessions.get(req.session_id, {})
             existing_files = session_state.get("files", {})
@@ -161,6 +163,7 @@ async def load_repo(req: LoadRepoRequest):
         "owner": owner,
         "repo": repo_name,
         "tree": tree,
+        "tree_truncated": tree_truncated,
         "files": files,
         "chunks": chunks,
         "meta": meta,
@@ -174,13 +177,14 @@ async def load_repo(req: LoadRepoRequest):
         file_count=len(files),
         complete=indexing_summary.complete,
         partial=not indexing_summary.complete,
-        tree=tree[:200],  # send first 200 tree entries to frontend
+        tree=tree,
         meta=meta,
         provider=default_llm.name,
         model=default_llm.model,
         indexing=indexing_summary,
         failed_files=indexing_summary.failed_files,
         skipped_files=indexing_summary.skipped_files,
+        truncated=tree_truncated,
     )
 
 
@@ -191,7 +195,10 @@ async def get_tree(session_id: str):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     return TreeResponse(
-        tree=session["tree"], repo=session["repo"], owner=session["owner"]
+        tree=session["tree"],
+        repo=session["repo"],
+        owner=session["owner"],
+        truncated=session.get("tree_truncated", False),
     )
 
 

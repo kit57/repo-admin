@@ -42,13 +42,16 @@ def test_sync_repos_returns_400_when_token_is_missing(api_client, monkeypatch):
 def test_load_repo_reports_partial_indexing_when_files_fail(api_client, monkeypatch):
     import github_client
     import main
+    from github_client import TreeResult
     from models import FileFetchFailure, RepoMeta, TreeNode
 
     async def fake_get_tree(owner, repo):
-        return [
-            TreeNode(path="ok.py", type="blob"),
-            TreeNode(path="bad.py", type="blob"),
-        ]
+        return TreeResult(
+            nodes=[
+                TreeNode(path="ok.py", type="blob"),
+                TreeNode(path="bad.py", type="blob"),
+            ]
+        )
 
     async def fake_get_files(owner, repo, tree, max_files=300, retry_failed=None):
         class FakeResult(dict):
@@ -87,6 +90,46 @@ def test_load_repo_reports_partial_indexing_when_files_fail(api_client, monkeypa
     assert data["partial"] is True
     assert data["indexing"]["failed"] == 1
     assert data["failed_files"][0]["path"] == "bad.py"
+
+
+def test_load_repo_returns_entries_after_index_200(api_client, monkeypatch):
+    import main
+    from github_client import FileIndexResult, IndexingSummary, TreeResult
+    from models import RepoMeta, TreeNode
+
+    nodes = [TreeNode(path=f"src/file-{index}.py", type="blob") for index in range(201)]
+
+    async def fake_get_tree(owner, repo):
+        return TreeResult(nodes=nodes, truncated=True)
+
+    async def fake_get_files(owner, repo, tree, max_files=300, retry_failed=None):
+        return FileIndexResult(
+            {"src/file-200.py": "print('ok')"},
+            IndexingSummary(complete=True),
+        )
+
+    async def fake_get_repo_meta(owner, repo):
+        return RepoMeta(full_name="owner/repo")
+
+    monkeypatch.setattr(main.github, "get_tree", fake_get_tree)
+    monkeypatch.setattr(main.github, "get_files", fake_get_files)
+    monkeypatch.setattr(main.github, "get_repo_meta", fake_get_repo_meta)
+
+    response = api_client.post(
+        "/repo/load",
+        json={"url": "https://github.com/owner/repo", "session_id": "large-repo"},
+    )
+
+    assert response.status_code == 200
+    loaded = response.json()
+    assert len(loaded["tree"]) == 201
+    assert loaded["tree"][200]["path"] == "src/file-200.py"
+    assert loaded["truncated"] is True
+
+    tree_response = api_client.get("/repo/tree/large-repo")
+    assert tree_response.status_code == 200
+    assert len(tree_response.json()["tree"]) == 201
+    assert tree_response.json()["truncated"] is True
 
 
 def test_chat_returns_404_for_unknown_session(api_client):

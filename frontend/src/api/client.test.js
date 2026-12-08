@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getSessionUsage, loadRepo } from "./client";
+import { getSessionUsage, getTree, loadRepo } from "./client";
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
@@ -48,5 +48,14 @@ describe("api client", () => {
     });
 
     await expect(getSessionUsage("session-1")).resolves.toEqual({ cost_usd: 1.25 });
+  });
+
+  it("uses backend detail for tree fetch errors", async () => {
+    fetch.mockResolvedValue({
+      ok: false,
+      json: vi.fn().mockResolvedValue({ detail: "Session not found" }),
+    });
+
+    await expect(getTree("missing")).rejects.toThrow("Session not found");
   });
 });

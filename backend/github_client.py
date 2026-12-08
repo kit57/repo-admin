@@ -95,6 +95,12 @@ class FileIndexResult(dict):
         return self.summary
 
 
+@dataclass
+class TreeResult:
+    nodes: list[TreeNode]
+    truncated: bool = False
+
+
 class GitHubClient:
     def __init__(self):
         token = os.getenv("GITHUB_TOKEN")
@@ -307,7 +313,7 @@ class GitHubClient:
                 page += 1
         return repos
 
-    async def get_tree(self, owner: str, repo: str) -> list[TreeNode]:
+    async def get_tree(self, owner: str, repo: str) -> TreeResult:
         """Fetch the full recursive file tree."""
         url = f"{GITHUB_API}/repos/{owner}/{repo}/git/trees/HEAD?recursive=1"
         async with aiohttp.ClientSession(
@@ -328,7 +334,7 @@ class GitHubClient:
                     size=item.get("size"),
                 )
             )
-        return nodes
+        return TreeResult(nodes=nodes, truncated=bool(data.get("truncated", False)))
 
     def _is_readable(self, path: str) -> bool:
         if any(skip in path.split("/") for skip in SKIP_PATHS):

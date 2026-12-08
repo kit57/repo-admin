@@ -6,6 +6,7 @@ const api = vi.hoisted(() => ({
   streamChat: vi.fn(),
   clearSession: vi.fn(),
   getSessionUsage: vi.fn(),
+  getTree: vi.fn(),
 }));
 
 vi.mock("../api/client", () => api);
@@ -16,6 +17,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.clearSession.mockResolvedValue(undefined);
   api.getSessionUsage.mockResolvedValue({ cost_usd: 0 });
+  api.getTree.mockResolvedValue({ tree: [], truncated: false });
 });
 
 describe("useSession", () => {
@@ -109,5 +111,26 @@ describe("useSession", () => {
     });
 
     expect(result.current.error).toBe("Repository unavailable");
+  });
+
+  it("shows a tree fetch error instead of an empty successful load", async () => {
+    api.loadRepo.mockResolvedValue({
+      meta: { full_name: "owner/repo" },
+      file_count: 10,
+      partial: false,
+      indexing: {},
+    });
+    api.getTree.mockRejectedValue(new Error("Failed to fetch tree"));
+    const { result } = renderHook(() => useSession());
+
+    await act(async () => {
+      await result.current.load("https://github.com/owner/repo");
+    });
+
+    expect(result.current.error).toBe("Failed to fetch tree");
+    expect(result.current.repo).toMatchObject({
+      meta: { full_name: "owner/repo" },
+      tree: [],
+    });
   });
 });

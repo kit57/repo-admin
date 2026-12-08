@@ -75,6 +75,7 @@ class LoadRepoResponse(BaseModel):
     indexing: IndexingSummary = Field(default_factory=IndexingSummary)
     failed_files: list[FileFetchFailure] = Field(default_factory=list)
     skipped_files: list[str] = Field(default_factory=list)
+    truncated: bool = False
 
 
 class ProviderInfo(BaseModel):
@@ -94,6 +95,7 @@ class TreeResponse(BaseModel):
     tree: list[TreeNode]
     repo: str
     owner: str
+    truncated: bool = False
 
 
 class RepoSummary(BaseModel):
