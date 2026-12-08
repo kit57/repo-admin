@@ -17,7 +17,9 @@ class OllamaProvider(LLMProvider):
 
     def __init__(self, model: str | None = None):
         super().__init__(model)
-        self.base_url = (os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
+        self.base_url = (
+            os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434"
+        ).rstrip("/")
         self.max_tokens = int(os.getenv("OLLAMA_MAX_TOKENS") or DEFAULT_MAX_TOKENS)
         # Ollama's own default context window is tiny and silently truncates the repo context.
         self.num_ctx = int(os.getenv("OLLAMA_NUM_CTX") or 32_768)
@@ -70,8 +72,12 @@ class OllamaProvider(LLMProvider):
                             # prompt tokens Ollama reused from its cache.
                             usage.input_tokens = data.get("prompt_eval_count", 0)
                             usage.output_tokens = data.get("eval_count", 0)
-                            usage.cache_read_tokens = data.get("prompt_eval_cached_count", 0)
-                            for index, call in enumerate(data.get("message", {}).get("tool_calls") or []):
+                            usage.cache_read_tokens = data.get(
+                                "prompt_eval_cached_count", 0
+                            )
+                            for index, call in enumerate(
+                                data.get("message", {}).get("tool_calls") or []
+                            ):
                                 function = call.get("function") or {}
                                 arguments = function.get("arguments") or {}
                                 if not isinstance(arguments, dict):
@@ -105,17 +111,21 @@ class OllamaProvider(LLMProvider):
                 calls = []
                 for call in message["tool_calls"]:
                     function = call["function"]
-                    calls.append({
-                        "function": {
-                            "name": function["name"],
-                            "arguments": json.loads(function["arguments"]),
-                        },
-                    })
-                converted.append({
-                    "role": "assistant",
-                    "content": message.get("content") or "",
-                    "tool_calls": calls,
-                })
+                    calls.append(
+                        {
+                            "function": {
+                                "name": function["name"],
+                                "arguments": json.loads(function["arguments"]),
+                            },
+                        }
+                    )
+                converted.append(
+                    {
+                        "role": "assistant",
+                        "content": message.get("content") or "",
+                        "tool_calls": calls,
+                    }
+                )
             elif message["role"] == "tool":
                 converted.append({"role": "tool", "content": message["content"]})
             else:

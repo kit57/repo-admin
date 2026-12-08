@@ -67,7 +67,9 @@ class AnthropicProvider(LLMProvider):
                 usage.cache_write_tokens = final.usage.cache_creation_input_tokens or 0
                 for block in final.content:
                     if block.type == "tool_use":
-                        yield ToolCall(id=block.id, name=block.name, arguments=block.input)
+                        yield ToolCall(
+                            id=block.id, name=block.name, arguments=block.input
+                        )
         except anthropic.APIError as e:
             raise LLMError(f"Anthropic API error: {e}") from e
 
@@ -78,16 +80,20 @@ class AnthropicProvider(LLMProvider):
 
         def flush_tool_results():
             if pending_tool_results:
-                converted.append({"role": "user", "content": pending_tool_results.copy()})
+                converted.append(
+                    {"role": "user", "content": pending_tool_results.copy()}
+                )
                 pending_tool_results.clear()
 
         for message in messages:
             if message["role"] == "tool":
-                pending_tool_results.append({
-                    "type": "tool_result",
-                    "tool_use_id": message["tool_call_id"],
-                    "content": message["content"],
-                })
+                pending_tool_results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": message["tool_call_id"],
+                        "content": message["content"],
+                    }
+                )
                 continue
 
             flush_tool_results()
@@ -97,15 +103,19 @@ class AnthropicProvider(LLMProvider):
                     blocks.append({"type": "text", "text": message["content"]})
                 for call in message["tool_calls"]:
                     function = call["function"]
-                    blocks.append({
-                        "type": "tool_use",
-                        "id": call["id"],
-                        "name": function["name"],
-                        "input": json.loads(function["arguments"]),
-                    })
+                    blocks.append(
+                        {
+                            "type": "tool_use",
+                            "id": call["id"],
+                            "name": function["name"],
+                            "input": json.loads(function["arguments"]),
+                        }
+                    )
                 converted.append({"role": "assistant", "content": blocks})
             else:
-                converted.append({"role": message["role"], "content": message["content"]})
+                converted.append(
+                    {"role": message["role"], "content": message["content"]}
+                )
 
         flush_tool_results()
         return converted

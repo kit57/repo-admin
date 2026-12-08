@@ -6,15 +6,87 @@ from dataclasses import dataclass
 CHARS_PER_TOKEN = 4
 MAX_CHUNK_CHARS = 12_000
 STOP_WORDS = {
-    "a", "about", "add", "after", "all", "also", "am", "an", "and", "any", "are",
-    "as", "at", "be", "because", "been", "before", "being", "but", "by",
-    "can", "could", "did", "do", "does", "for", "from", "get", "had", "has",
-    "have", "how", "i", "in", "into", "is", "it", "its", "just", "me", "more",
-    "most", "my", "of", "on", "or", "our", "please", "should", "so", "some",
-    "such", "than", "that", "the", "their", "them", "then", "there", "these",
-    "they", "this", "those", "to", "under", "up", "use", "was", "we", "were",
-    "what", "when", "where", "which", "who", "why", "will", "with", "would",
-    "you", "your",
+    "a",
+    "about",
+    "add",
+    "after",
+    "all",
+    "also",
+    "am",
+    "an",
+    "and",
+    "any",
+    "are",
+    "as",
+    "at",
+    "be",
+    "because",
+    "been",
+    "before",
+    "being",
+    "but",
+    "by",
+    "can",
+    "could",
+    "did",
+    "do",
+    "does",
+    "for",
+    "from",
+    "get",
+    "had",
+    "has",
+    "have",
+    "how",
+    "i",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "just",
+    "me",
+    "more",
+    "most",
+    "my",
+    "of",
+    "on",
+    "or",
+    "our",
+    "please",
+    "should",
+    "so",
+    "some",
+    "such",
+    "than",
+    "that",
+    "the",
+    "their",
+    "them",
+    "then",
+    "there",
+    "these",
+    "they",
+    "this",
+    "those",
+    "to",
+    "under",
+    "up",
+    "use",
+    "was",
+    "we",
+    "were",
+    "what",
+    "when",
+    "where",
+    "which",
+    "who",
+    "why",
+    "will",
+    "with",
+    "would",
+    "you",
+    "your",
 }
 
 
@@ -55,7 +127,8 @@ class RepoParser:
                     FileChunk(
                         path=path,
                         content=chunk_content,
-                        token_estimate=(len(chunk_content) + CHARS_PER_TOKEN - 1) // CHARS_PER_TOKEN,
+                        token_estimate=(len(chunk_content) + CHARS_PER_TOKEN - 1)
+                        // CHARS_PER_TOKEN,
                         start_line=start_line,
                         end_line=max(start_line, end_line),
                     )
@@ -68,7 +141,8 @@ class RepoParser:
     def _keywords(text: str) -> set[str]:
         split_camel_case = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)
         return {
-            word for word in re.findall(r"[a-z0-9]+", split_camel_case.lower())
+            word
+            for word in re.findall(r"[a-z0-9]+", split_camel_case.lower())
             if len(word) > 1 and word not in STOP_WORDS
         }
 
@@ -131,7 +205,10 @@ class RepoParser:
         return selected
 
     def search_code(
-        self, files: dict[str, str], query: str, max_results: int = 8,
+        self,
+        files: dict[str, str],
+        query: str,
+        max_results: int = 8,
     ) -> str:
         """Find matching lines across complete loaded files, with surrounding context."""
         keywords = self._keywords(query)

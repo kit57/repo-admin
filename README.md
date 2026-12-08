@@ -76,15 +76,25 @@ npm run dev
 
 ## Running Tests
 
-From `backend/`, install the development dependencies and run the test suite:
+From `backend/`, install the development dependencies and run the test suite and Ruff checks:
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest
+ruff check .
+ruff format --check .
 ```
 
-The GitHub Actions workflow runs the backend tests and frontend production build on
-every push and pull request.
+From `frontend/`, install dependencies and run lint, tests, and the production build:
+
+```bash
+npm ci
+npm run lint
+npm test
+npm run build
+```
+
+The GitHub Actions workflow runs all backend and frontend checks on every push and pull request.
 
 ## Environment Variables
 

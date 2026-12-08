@@ -35,25 +35,39 @@ def make_sink(span_exporter=None, metric_reader=None):
         return None
 
     if span_exporter is None:
-        from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+        from opentelemetry.exporter.otlp.proto.http.metric_exporter import (
+            OTLPMetricExporter,
+        )
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
+            OTLPSpanExporter,
+        )
 
         span_exporter = OTLPSpanExporter()
         metric_reader = PeriodicExportingMetricReader(OTLPMetricExporter())
 
     # OTEL_SERVICE_NAME / OTEL_RESOURCE_ATTRIBUTES win when set.
-    resource = Resource.create({} if os.getenv("OTEL_SERVICE_NAME") else {"service.name": "repo-admin-backend"})
+    resource = Resource.create(
+        {} if os.getenv("OTEL_SERVICE_NAME") else {"service.name": "repo-admin-backend"}
+    )
     tracer_provider = TracerProvider(resource=resource)
     tracer_provider.add_span_processor(BatchSpanProcessor(span_exporter))
     tracer = tracer_provider.get_tracer("repo-admin.llm")
-    meter = MeterProvider(resource=resource, metric_readers=[metric_reader] if metric_reader else []).get_meter(
-        "repo-admin.llm"
-    )
+    meter = MeterProvider(
+        resource=resource, metric_readers=[metric_reader] if metric_reader else []
+    ).get_meter("repo-admin.llm")
 
-    token_usage = meter.create_histogram("gen_ai.client.token.usage", unit="{token}", description="Tokens per LLM call")
-    duration = meter.create_histogram("gen_ai.client.operation.duration", unit="s", description="LLM call duration")
-    cost = meter.create_counter("llm.cost", unit="USD", description="Estimated LLM spend")
-    calls = meter.create_counter("llm.calls", unit="{call}", description="LLM calls by outcome")
+    token_usage = meter.create_histogram(
+        "gen_ai.client.token.usage", unit="{token}", description="Tokens per LLM call"
+    )
+    duration = meter.create_histogram(
+        "gen_ai.client.operation.duration", unit="s", description="LLM call duration"
+    )
+    cost = meter.create_counter(
+        "llm.cost", unit="USD", description="Estimated LLM spend"
+    )
+    calls = meter.create_counter(
+        "llm.calls", unit="{call}", description="LLM calls by outcome"
+    )
 
     def sink(record):
         attrs = {
@@ -62,7 +76,9 @@ def make_sink(span_exporter=None, metric_reader=None):
             "gen_ai.request.model": record.model,
             "app.feature": record.feature,
         }
-        total_input = record.input_tokens + record.cache_read_tokens + record.cache_write_tokens
+        total_input = (
+            record.input_tokens + record.cache_read_tokens + record.cache_write_tokens
+        )
 
         start_ns = int(datetime.fromisoformat(record.started_at).timestamp() * 1e9)
         span = tracer.start_span(
@@ -79,8 +95,16 @@ def make_sink(span_exporter=None, metric_reader=None):
                 "llm.attempt": record.attempt,
                 "llm.status": record.status,
                 "llm.usage.estimated": record.estimated,
-                **({"llm.cost.usd": record.cost_usd} if record.cost_usd is not None else {}),
-                **({"llm.time_to_first_token_ms": record.ttft_ms} if record.ttft_ms is not None else {}),
+                **(
+                    {"llm.cost.usd": record.cost_usd}
+                    if record.cost_usd is not None
+                    else {}
+                ),
+                **(
+                    {"llm.time_to_first_token_ms": record.ttft_ms}
+                    if record.ttft_ms is not None
+                    else {}
+                ),
                 **({"session.id": record.session_id} if record.session_id else {}),
             },
         )
@@ -90,7 +114,9 @@ def make_sink(span_exporter=None, metric_reader=None):
         span.end(end_time=start_ns + int(record.latency_ms * 1e6))
 
         token_usage.record(total_input, {**attrs, "gen_ai.token.type": "input"})
-        token_usage.record(record.output_tokens, {**attrs, "gen_ai.token.type": "output"})
+        token_usage.record(
+            record.output_tokens, {**attrs, "gen_ai.token.type": "output"}
+        )
         duration.record(record.latency_ms / 1000, attrs)
         calls.add(1, {**attrs, "llm.status": record.status})
         if record.cost_usd is not None:

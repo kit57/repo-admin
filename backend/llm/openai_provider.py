@@ -41,7 +41,10 @@ class OpenAIProvider(LLMProvider):
 
         payload = {
             "model": self.model,
-            "messages": [{"role": "system", "content": self._system_text(system)}, *messages],
+            "messages": [
+                {"role": "system", "content": self._system_text(system)},
+                *messages,
+            ],
             "stream": True,
             # Ask for a final chunk with token counts; servers that ignore it get estimated usage.
             "stream_options": {"include_usage": True},
@@ -50,7 +53,9 @@ class OpenAIProvider(LLMProvider):
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
         # OpenAI's current models reject the legacy field; compatible servers often only know it.
-        token_field = "max_completion_tokens" if self.base_url == OPENAI_URL else "max_tokens"
+        token_field = (
+            "max_completion_tokens" if self.base_url == OPENAI_URL else "max_tokens"
+        )
         payload[token_field] = self.max_tokens
 
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
@@ -60,13 +65,15 @@ class OpenAIProvider(LLMProvider):
             async with aiohttp.ClientSession(timeout=TIMEOUT) as session:
                 async with session.post(url, json=payload, headers=headers) as resp:
                     if resp.status != 200:
-                        raise LLMError(f"OpenAI API error ({resp.status}): {await resp.text()}")
+                        raise LLMError(
+                            f"OpenAI API error ({resp.status}): {await resp.text()}"
+                        )
                     # Server-sent events: "data: {...}" lines, terminated by "data: [DONE]".
                     async for raw in resp.content:
                         line = raw.decode().strip()
                         if not line.startswith("data:"):
                             continue
-                        data = line[len("data:"):].strip()
+                        data = line[len("data:") :].strip()
                         if data == "[DONE]":
                             break
                         chunk = json.loads(data)
@@ -77,11 +84,14 @@ class OpenAIProvider(LLMProvider):
                             yield token
                         for item in delta.get("tool_calls") or []:
                             index = item["index"]
-                            call = tool_calls.setdefault(index, {
-                                "id": "",
-                                "name": "",
-                                "arguments": "",
-                            })
+                            call = tool_calls.setdefault(
+                                index,
+                                {
+                                    "id": "",
+                                    "name": "",
+                                    "arguments": "",
+                                },
+                            )
                             call["id"] += item.get("id") or ""
                             function = item.get("function") or {}
                             call["name"] += function.get("name") or ""
@@ -93,12 +103,18 @@ class OpenAIProvider(LLMProvider):
                 try:
                     arguments = json.loads(call["arguments"] or "{}")
                 except json.JSONDecodeError as e:
-                    raise LLMError(f"OpenAI returned invalid arguments for tool {call['name']}") from e
+                    raise LLMError(
+                        f"OpenAI returned invalid arguments for tool {call['name']}"
+                    ) from e
                 if not isinstance(arguments, dict):
-                    raise LLMError(f"OpenAI returned non-object arguments for tool {call['name']}")
+                    raise LLMError(
+                        f"OpenAI returned non-object arguments for tool {call['name']}"
+                    )
                 yield ToolCall(id=call["id"], name=call["name"], arguments=arguments)
         except aiohttp.ClientError as e:
-            raise LLMError(f"Can't reach OpenAI-compatible API at {self.base_url}: {e}") from e
+            raise LLMError(
+                f"Can't reach OpenAI-compatible API at {self.base_url}: {e}"
+            ) from e
 
     @staticmethod
     def _system_text(system: str | list[dict]) -> str:

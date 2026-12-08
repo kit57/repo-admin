@@ -14,7 +14,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Callable
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from . import otel, pricing
 from .base import LLMError, LLMEvent, LLMProvider, Usage
@@ -108,7 +108,7 @@ async def traced_stream(
 ) -> AsyncIterator[LLMEvent]:
     """Wrap provider.stream, recording tokens, cost, latency and outcome when it finishes."""
     usage = Usage()
-    started_at = datetime.now(timezone.utc).isoformat()
+    started_at = datetime.now(UTC).isoformat()
     start = time.perf_counter()
     ttft_ms = None
     output_chars = 0
@@ -129,19 +129,29 @@ async def traced_stream(
         raise
     finally:
         # A call that failed before producing anything wasn't billed; anything else may have been.
-        billed = usage.input_tokens is not None or ttft_ms is not None or status == "cancelled"
+        billed = (
+            usage.input_tokens is not None
+            or ttft_ms is not None
+            or status == "cancelled"
+        )
         if usage.input_tokens is not None:
             input_tokens = usage.input_tokens
         elif billed:
-            system_text = system if isinstance(system, str) else "".join(
-                block["text"] for block in system
+            system_text = (
+                system
+                if isinstance(system, str)
+                else "".join(block["text"] for block in system)
             )
-            input_chars = len(system_text) + len(json.dumps(messages, ensure_ascii=False))
+            input_chars = len(system_text) + len(
+                json.dumps(messages, ensure_ascii=False)
+            )
             input_tokens = _estimate_tokens(input_chars)
         else:
             input_tokens = 0
         output_tokens = (
-            usage.output_tokens if usage.output_tokens is not None else _estimate_tokens(output_chars)
+            usage.output_tokens
+            if usage.output_tokens is not None
+            else _estimate_tokens(output_chars)
         )
         estimated = (usage.input_tokens is None and billed) or (
             usage.output_tokens is None and output_chars > 0
@@ -149,7 +159,12 @@ async def traced_stream(
 
         price = pricing.lookup(provider.name, provider.model)
         cost = (
-            price.cost(input_tokens, output_tokens, usage.cache_read_tokens, usage.cache_write_tokens)
+            price.cost(
+                input_tokens,
+                output_tokens,
+                usage.cache_read_tokens,
+                usage.cache_write_tokens,
+            )
             if price
             else None
         )

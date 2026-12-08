@@ -1,10 +1,12 @@
 import os
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from models import RepoSummary
 
-DB_PATH = os.getenv("DB_PATH") or os.path.join(os.path.dirname(__file__), "repo_admin.db")
+DB_PATH = os.getenv("DB_PATH") or os.path.join(
+    os.path.dirname(__file__), "repo_admin.db"
+)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS repos (
@@ -52,9 +54,24 @@ CREATE INDEX IF NOT EXISTS idx_llm_calls_session ON llm_calls (session_id);
 """
 
 LLM_CALL_COLUMNS = [
-    "id", "request_id", "started_at", "provider", "model", "feature", "session_id",
-    "attempt", "status", "error", "input_tokens", "output_tokens", "cache_read_tokens",
-    "cache_write_tokens", "estimated", "cost_usd", "latency_ms", "ttft_ms",
+    "id",
+    "request_id",
+    "started_at",
+    "provider",
+    "model",
+    "feature",
+    "session_id",
+    "attempt",
+    "status",
+    "error",
+    "input_tokens",
+    "output_tokens",
+    "cache_read_tokens",
+    "cache_write_tokens",
+    "estimated",
+    "cost_usd",
+    "latency_ms",
+    "ttft_ms",
 ]
 
 # group_by values accepted by summarize_llm_calls -> SQL expression
@@ -68,9 +85,23 @@ USAGE_GROUPS = {
 }
 
 REPO_COLUMNS = [
-    "id", "full_name", "owner", "name", "description", "html_url",
-    "private", "fork", "archived", "language", "stars", "forks",
-    "open_issues", "default_branch", "pushed_at", "updated_at", "synced_at",
+    "id",
+    "full_name",
+    "owner",
+    "name",
+    "description",
+    "html_url",
+    "private",
+    "fork",
+    "archived",
+    "language",
+    "stars",
+    "forks",
+    "open_issues",
+    "default_branch",
+    "pushed_at",
+    "updated_at",
+    "synced_at",
 ]
 
 
@@ -87,7 +118,7 @@ def init_db() -> None:
 
 def replace_repos(repos: list[RepoSummary]) -> str:
     """Upsert the given repos and drop any that no longer exist on GitHub. Returns the sync timestamp."""
-    synced_at = datetime.now(timezone.utc).isoformat()
+    synced_at = datetime.now(UTC).isoformat()
     placeholders = ", ".join("?" for _ in REPO_COLUMNS)
     updates = ", ".join(f"{c} = excluded.{c}" for c in REPO_COLUMNS if c != "id")
 
@@ -96,7 +127,10 @@ def replace_repos(repos: list[RepoSummary]) -> str:
             f"INSERT INTO repos ({', '.join(REPO_COLUMNS)}) VALUES ({placeholders}) "
             f"ON CONFLICT(id) DO UPDATE SET {updates}",
             [
-                tuple(synced_at if c == "synced_at" else getattr(r, c) for c in REPO_COLUMNS)
+                tuple(
+                    synced_at if c == "synced_at" else getattr(r, c)
+                    for c in REPO_COLUMNS
+                )
                 for r in repos
             ],
         )
@@ -126,7 +160,9 @@ def insert_llm_call(call: dict) -> None:
         )
 
 
-def _usage_filters(since: str | None, session_id: str | None, provider: str | None) -> tuple[str, list]:
+def _usage_filters(
+    since: str | None, session_id: str | None, provider: str | None
+) -> tuple[str, list]:
     clauses, params = [], []
     if since:
         clauses.append("started_at >= ?")
@@ -141,18 +177,25 @@ def _usage_filters(since: str | None, session_id: str | None, provider: str | No
 
 
 def list_llm_calls(
-    limit: int = 100, since: str | None = None, session_id: str | None = None, provider: str | None = None
+    limit: int = 100,
+    since: str | None = None,
+    session_id: str | None = None,
+    provider: str | None = None,
 ) -> list[dict]:
     where, params = _usage_filters(since, session_id, provider)
     with _connect() as conn:
         rows = conn.execute(
-            f"SELECT * FROM llm_calls {where} ORDER BY started_at DESC LIMIT ?", (*params, limit)
+            f"SELECT * FROM llm_calls {where} ORDER BY started_at DESC LIMIT ?",
+            (*params, limit),
         ).fetchall()
     return [dict(row) for row in rows]
 
 
 def summarize_llm_calls(
-    group_by: str | None = None, since: str | None = None, session_id: str | None = None, provider: str | None = None
+    group_by: str | None = None,
+    since: str | None = None,
+    session_id: str | None = None,
+    provider: str | None = None,
 ) -> dict:
     """Aggregate tokens, cost and latency, overall and optionally per USAGE_GROUPS key."""
     where, params = _usage_filters(since, session_id, provider)
@@ -170,7 +213,11 @@ def summarize_llm_calls(
         AVG(ttft_ms) AS avg_ttft_ms
     """
     with _connect() as conn:
-        total = dict(conn.execute(f"SELECT {aggregates} FROM llm_calls {where}", params).fetchone())
+        total = dict(
+            conn.execute(
+                f"SELECT {aggregates} FROM llm_calls {where}", params
+            ).fetchone()
+        )
         groups = []
         if group_by:
             expr = USAGE_GROUPS[group_by]

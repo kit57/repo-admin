@@ -31,7 +31,9 @@ def normalize(name: str) -> str:
     key = name.strip().lower()
     key = ALIASES.get(key, key)
     if key not in PROVIDERS:
-        raise ValueError(f"Unknown LLM provider '{name}'. Available: {', '.join(PROVIDERS)}")
+        raise ValueError(
+            f"Unknown LLM provider '{name}'. Available: {', '.join(PROVIDERS)}"
+        )
     return key
 
 
@@ -53,7 +55,9 @@ def get_provider(name: str | None = None, model: str | None = None) -> LLMProvid
     return _instances[(key, model)]
 
 
-def provider_chain(name: str | None = None, model: str | None = None) -> list[LLMProvider]:
+def provider_chain(
+    name: str | None = None, model: str | None = None
+) -> list[LLMProvider]:
     """The requested provider followed by any configured fallbacks (each on its default model)."""
     primary = get_provider(name, model)
     chain = [primary]
@@ -84,8 +88,13 @@ async def open_stream(
     errors = []
     for attempt, provider in enumerate(chain):
         stream = traced_stream(
-            provider, system, messages,
-            request_id=request_id, attempt=attempt, feature=feature, session_id=session_id,
+            provider,
+            system,
+            messages,
+            request_id=request_id,
+            attempt=attempt,
+            feature=feature,
+            session_id=session_id,
             tools=tools,
         )
         try:
@@ -105,6 +114,10 @@ async def open_stream(
 
 def describe_providers() -> list[dict]:
     return [
-        {"name": name, "default_model": cls.default_model, "configured": cls.is_configured()}
+        {
+            "name": name,
+            "default_model": cls.default_model,
+            "configured": cls.is_configured(),
+        }
         for name, cls in PROVIDERS.items()
     ]

@@ -1,6 +1,6 @@
-from pydantic import BaseModel, Field, field_validator
-from typing import Optional
 import uuid
+
+from pydantic import BaseModel, Field, field_validator
 
 
 class FileFetchFailure(BaseModel):
@@ -41,26 +41,26 @@ class ChatRequest(BaseModel):
     session_id: str
     prompt: str
     context_files: list[str] = []  # filenames to prioritize in context
-    provider: Optional[str] = None  # overrides LLM_PROVIDER for this request
-    model: Optional[str] = None  # overrides the provider's default model
+    provider: str | None = None  # overrides LLM_PROVIDER for this request
+    model: str | None = None  # overrides the provider's default model
 
 
 class TreeNode(BaseModel):
     path: str
     type: str  # "blob" | "tree"
-    size: Optional[int] = None
+    size: int | None = None
 
 
 class RepoMeta(BaseModel):
     full_name: str
-    description: Optional[str] = None
+    description: str | None = None
     stars: int = 0
     forks: int = 0
     open_issues: int = 0
     default_branch: str = "main"
-    language: Optional[str] = None
+    language: str | None = None
     languages: dict[str, int] = {}
-    last_push: Optional[str] = None
+    last_push: str | None = None
 
 
 class LoadRepoResponse(BaseModel):
@@ -101,24 +101,24 @@ class RepoSummary(BaseModel):
     full_name: str
     owner: str
     name: str
-    description: Optional[str] = None
+    description: str | None = None
     html_url: str
     private: bool = False
     fork: bool = False
     archived: bool = False
-    language: Optional[str] = None
+    language: str | None = None
     stars: int = 0
     forks: int = 0
     open_issues: int = 0
-    default_branch: Optional[str] = None
-    pushed_at: Optional[str] = None
-    updated_at: Optional[str] = None
-    synced_at: Optional[str] = None
+    default_branch: str | None = None
+    pushed_at: str | None = None
+    updated_at: str | None = None
+    synced_at: str | None = None
 
 
 class RepoListResponse(BaseModel):
     repos: list[RepoSummary]
-    synced_at: Optional[str] = None
+    synced_at: str | None = None
 
 
 class LLMCall(BaseModel):
@@ -128,18 +128,18 @@ class LLMCall(BaseModel):
     provider: str
     model: str
     feature: str
-    session_id: Optional[str] = None
+    session_id: str | None = None
     attempt: int
     status: str  # "ok" | "error" | "cancelled"
-    error: Optional[str] = None
+    error: str | None = None
     input_tokens: int
     output_tokens: int
     cache_read_tokens: int
     cache_write_tokens: int
     estimated: bool
-    cost_usd: Optional[float] = None  # None when the model has no known price
+    cost_usd: float | None = None  # None when the model has no known price
     latency_ms: float
-    ttft_ms: Optional[float] = None
+    ttft_ms: float | None = None
 
 
 class LLMCallsResponse(BaseModel):
@@ -154,17 +154,19 @@ class UsageStats(BaseModel):
     cache_read_tokens: int
     cache_write_tokens: int
     cost_usd: float  # sum over priced calls
-    unpriced_calls: int  # calls whose model has no known price (not included in cost_usd)
+    unpriced_calls: (
+        int  # calls whose model has no known price (not included in cost_usd)
+    )
     estimated_calls: int
-    avg_latency_ms: Optional[float] = None
-    avg_ttft_ms: Optional[float] = None
+    avg_latency_ms: float | None = None
+    avg_ttft_ms: float | None = None
 
 
 class UsageGroup(UsageStats):
-    key: Optional[str] = None
+    key: str | None = None
 
 
 class UsageSummaryResponse(BaseModel):
-    group_by: Optional[str] = None
+    group_by: str | None = None
     total: UsageStats
     groups: list[UsageGroup]

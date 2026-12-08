@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listRepos, syncRepos } from "../api/client";
 import { timeSince, daysSince } from "../utils/time";
 
@@ -41,12 +41,12 @@ export default function RepoList({ onOpen, openingUrl, openError, onRetryOpen })
   const [hideForks, setHideForks] = useState(false);
   const [sort, setSort] = useState(DEFAULT_SORT);
 
-  const apply = (data) => {
+  const apply = useCallback((data) => {
     setRepos(data.repos);
     setSyncedAt(data.synced_at);
-  };
+  }, []);
 
-  const sync = async () => {
+  const sync = useCallback(async () => {
     setSyncing(true);
     setError(null);
     try {
@@ -56,7 +56,7 @@ export default function RepoList({ onOpen, openingUrl, openError, onRetryOpen })
     } finally {
       setSyncing(false);
     }
-  };
+  }, [apply]);
 
   // Show stored repos immediately; sync from GitHub on first visit when nothing is stored yet.
   // The ref keeps React StrictMode's double effect run from firing two syncs.
@@ -70,7 +70,7 @@ export default function RepoList({ onOpen, openingUrl, openError, onRetryOpen })
         if (!data.synced_at) sync();
       })
       .catch(e => setError(e.message));
-  }, []);
+  }, [apply, sync]);
 
   const visible = useMemo(() => {
     const q = filter.toLowerCase();

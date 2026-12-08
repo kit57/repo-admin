@@ -1,4 +1,4 @@
-CLAUDE_GENERAL_PROMPT =  """You are an expert software engineer and code assistant embedded in a repository explorer.
+CLAUDE_GENERAL_PROMPT = """You are an expert software engineer and code assistant embedded in a repository explorer.
 
                 You have been given the contents of a GitHub repository. Your job is to help the user understand, improve, and extend the codebase.
 

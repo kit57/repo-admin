@@ -13,7 +13,10 @@ CHAT_TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "path": {"type": "string", "description": "Exact path from the repository file tree"},
+                    "path": {
+                        "type": "string",
+                        "description": "Exact path from the repository file tree",
+                    },
                     "start_line": {"type": "integer", "minimum": 1},
                     "end_line": {"type": "integer", "minimum": 1},
                 },

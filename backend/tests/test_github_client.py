@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import aiohttp
 
-from github_client import FileFetchResult, GitHubClient, MAX_ATTEMPTS, REQUEST_TIMEOUT
+from github_client import MAX_ATTEMPTS, REQUEST_TIMEOUT, FileFetchResult, GitHubClient
 
 
 class FakeResponse:
@@ -34,7 +34,9 @@ class GitHubRequestTests(unittest.IsolatedAsyncioTestCase):
         self.session.request.side_effect = [FakeResponse(503), success]
 
         with patch("github_client.asyncio.sleep", new_callable=AsyncMock) as sleep:
-            response = await self.client._request(self.session, "GET", "https://api.github.com/test")
+            response = await self.client._request(
+                self.session, "GET", "https://api.github.com/test"
+            )
 
         self.assertIs(response, success)
         self.assertEqual(self.session.request.await_count, 2)
@@ -48,7 +50,9 @@ class GitHubRequestTests(unittest.IsolatedAsyncioTestCase):
         ]
 
         with patch("github_client.asyncio.sleep", new_callable=AsyncMock) as sleep:
-            response = await self.client._request(self.session, "GET", "https://api.github.com/test")
+            response = await self.client._request(
+                self.session, "GET", "https://api.github.com/test"
+            )
 
         self.assertIs(response, success)
         sleep.assert_awaited_once_with(4)
@@ -67,7 +71,9 @@ class GitHubRequestTests(unittest.IsolatedAsyncioTestCase):
             patch("github_client.time.time", return_value=1000),
             patch("github_client.asyncio.sleep", new_callable=AsyncMock) as sleep,
         ):
-            response = await self.client._request(self.session, "GET", "https://api.github.com/test")
+            response = await self.client._request(
+                self.session, "GET", "https://api.github.com/test"
+            )
 
         self.assertIs(response, success)
         sleep.assert_awaited_once_with(5)
@@ -84,32 +90,44 @@ class GitHubRequestTests(unittest.IsolatedAsyncioTestCase):
             patch("github_client.asyncio.sleep", new_callable=AsyncMock) as sleep,
         ):
             with self.assertRaisesRegex(RuntimeError, "retry manually later"):
-                await self.client._request(self.session, "GET", "https://api.github.com/test")
+                await self.client._request(
+                    self.session, "GET", "https://api.github.com/test"
+                )
 
         self.session.request.assert_awaited_once()
         sleep.assert_not_awaited()
 
-    async def test_permanent_http_error_is_not_retried_and_includes_github_message(self):
+    async def test_permanent_http_error_is_not_retried_and_includes_github_message(
+        self,
+    ):
         self.session.request.return_value = FakeResponse(404, message="Not Found")
 
         with patch("github_client.asyncio.sleep", new_callable=AsyncMock) as sleep:
             with self.assertRaisesRegex(RuntimeError, r"404.*Not Found"):
-                await self.client._request(self.session, "GET", "https://api.github.com/test")
+                await self.client._request(
+                    self.session, "GET", "https://api.github.com/test"
+                )
 
         self.session.request.assert_awaited_once()
         sleep.assert_not_awaited()
 
     async def test_network_errors_retry_only_up_to_attempt_limit(self):
-        self.session.request.side_effect = aiohttp.ClientConnectionError("connection failed")
+        self.session.request.side_effect = aiohttp.ClientConnectionError(
+            "connection failed"
+        )
 
         with patch("github_client.asyncio.sleep", new_callable=AsyncMock) as sleep:
             with self.assertRaisesRegex(RuntimeError, f"after {MAX_ATTEMPTS} attempts"):
-                await self.client._request(self.session, "GET", "https://api.github.com/test")
+                await self.client._request(
+                    self.session, "GET", "https://api.github.com/test"
+                )
 
         self.assertEqual(self.session.request.await_count, MAX_ATTEMPTS)
         self.assertEqual([call.args[0] for call in sleep.await_args_list], [1, 2])
 
-    async def test_fetch_file_reports_failed_response_without_treating_empty_content_as_failure(self):
+    async def test_fetch_file_reports_failed_response_without_treating_empty_content_as_failure(
+        self,
+    ):
         class EmptyResponse:
             status = 200
 
@@ -169,15 +187,25 @@ class GitHubRequestTests(unittest.IsolatedAsyncioTestCase):
 
         async def fake_fetch_file(session, owner, repo, path):
             if path == "ok.py":
-                return FileFetchResult(path=path, content="print('ok')", status="fetched")
+                return FileFetchResult(
+                    path=path, content="print('ok')", status="fetched"
+                )
             if path == "bad.py":
-                return FileFetchResult(path=path, content=None, status="failed", reason="GitHub returned HTTP 500", category="http")
+                return FileFetchResult(
+                    path=path,
+                    content=None,
+                    status="failed",
+                    reason="GitHub returned HTTP 500",
+                    category="http",
+                )
             if path == "empty.md":
                 return FileFetchResult(path=path, content="", status="fetched")
             return FileFetchResult(path=path, content="", status="fetched")
 
         with patch.object(self.client, "_fetch_file", new=fake_fetch_file):
-            result = await self.client.get_files("owner", "repo", tree, retry_failed=["bad.py"])
+            result = await self.client.get_files(
+                "owner", "repo", tree, retry_failed=["bad.py"]
+            )
 
         self.assertEqual(list(result.keys()), [])
         self.assertEqual(result.indexing.failed, 1)

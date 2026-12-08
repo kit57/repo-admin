@@ -15,7 +15,13 @@ class Price:
     cache_read: float = 0.0
     cache_write: float = 0.0
 
-    def cost(self, input_tokens: int, output_tokens: int, cache_read_tokens: int, cache_write_tokens: int) -> float:
+    def cost(
+        self,
+        input_tokens: int,
+        output_tokens: int,
+        cache_read_tokens: int,
+        cache_write_tokens: int,
+    ) -> float:
         return (
             input_tokens * self.input
             + output_tokens * self.output
@@ -30,10 +36,14 @@ class Price:
 # OpenAI-compatible APIs have no built-in prices: their calls are logged with cost_usd = null
 # until you add them via LLM_PRICING_FILE.
 DEFAULT_PRICES: dict[str, Price] = {
-    "anthropic/claude-fable-5-1": Price(10.00, 50.00, cache_read=0.25, cache_write=12.50),
+    "anthropic/claude-fable-5-1": Price(
+        10.00, 50.00, cache_read=0.25, cache_write=12.50
+    ),
     "anthropic/claude-opus-5-5": Price(4.00, 20.00, cache_read=0.20, cache_write=5.00),
     "anthropic/claude-opus-5": Price(5.00, 25.00, cache_read=0.50, cache_write=6.25),
-    "anthropic/claude-sonnet-5-5": Price(2.00, 10.00, cache_read=0.20, cache_write=2.50),
+    "anthropic/claude-sonnet-5-5": Price(
+        2.00, 10.00, cache_read=0.20, cache_write=2.50
+    ),
     "anthropic/claude-sonnet-5": Price(2.00, 10.00, cache_read=0.20, cache_write=2.50),
     "anthropic/claude-haiku-5-5": Price(0.10, 0.50, cache_read=0.01, cache_write=0.125),
     # Local open-weight models have no per-token cost.

@@ -40,13 +40,15 @@ class ChatToolTests(unittest.TestCase):
             {
                 "role": "assistant",
                 "content": None,
-                "tool_calls": [{
-                    "id": "call-1",
-                    "function": {
-                        "name": "read_file",
-                        "arguments": '{"path":"src/example.py"}',
-                    },
-                }],
+                "tool_calls": [
+                    {
+                        "id": "call-1",
+                        "function": {
+                            "name": "read_file",
+                            "arguments": '{"path":"src/example.py"}',
+                        },
+                    }
+                ],
             },
             {"role": "tool", "tool_call_id": "call-1", "content": "source text"},
         ]
@@ -58,17 +60,21 @@ class ChatToolTests(unittest.TestCase):
         self.assertEqual(converted[2]["content"][0]["content"], "source text")
 
     def test_ollama_converts_arguments_to_objects(self):
-        messages = [{
-            "role": "assistant",
-            "content": None,
-            "tool_calls": [{
-                "id": "call-1",
-                "function": {
-                    "name": "read_file",
-                    "arguments": '{"path":"src/example.py"}',
-                },
-            }],
-        }]
+        messages = [
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call-1",
+                        "function": {
+                            "name": "read_file",
+                            "arguments": '{"path":"src/example.py"}',
+                        },
+                    }
+                ],
+            }
+        ]
 
         converted = OllamaProvider._messages(messages)
 

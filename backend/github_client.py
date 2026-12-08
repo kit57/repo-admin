@@ -1,14 +1,16 @@
-import os
-import re
 import asyncio
-import aiohttp
 import base64
 import json
+import os
+import re
 import time
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote
-from models import FileFetchFailure, IndexingSummary, TreeNode, RepoMeta, RepoSummary
+
+import aiohttp
+
+from models import FileFetchFailure, IndexingSummary, RepoMeta, RepoSummary, TreeNode
 
 GITHUB_API = "https://api.github.com"
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30, connect=5)
@@ -18,17 +20,55 @@ MAX_RETRY_DELAY = 30
 
 # Extensions worth reading — skip binaries, assets, lock files
 READABLE_EXTENSIONS = {
-    ".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java",
-    ".rb", ".php", ".cs", ".cpp", ".c", ".h", ".swift", ".kt",
-    ".md", ".mdx", ".txt", ".rst", ".toml", ".yaml", ".yml",
-    ".json", ".env.example", ".sh", ".bash", ".zsh",
-    ".html", ".css", ".scss", ".sql",
+    ".py",
+    ".js",
+    ".ts",
+    ".tsx",
+    ".jsx",
+    ".go",
+    ".rs",
+    ".java",
+    ".rb",
+    ".php",
+    ".cs",
+    ".cpp",
+    ".c",
+    ".h",
+    ".swift",
+    ".kt",
+    ".md",
+    ".mdx",
+    ".txt",
+    ".rst",
+    ".toml",
+    ".yaml",
+    ".yml",
+    ".json",
+    ".env.example",
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".html",
+    ".css",
+    ".scss",
+    ".sql",
 }
 
 SKIP_PATHS = {
-    "node_modules", ".git", "__pycache__", ".pytest_cache",
-    "dist", "build", ".next", "vendor", "venv", ".venv",
-    "package-lock.json", "yarn.lock", "poetry.lock", "Pipfile.lock",
+    "node_modules",
+    ".git",
+    "__pycache__",
+    ".pytest_cache",
+    "dist",
+    "build",
+    ".next",
+    "vendor",
+    "venv",
+    ".venv",
+    "package-lock.json",
+    "yarn.lock",
+    "poetry.lock",
+    "Pipfile.lock",
 }
 
 
@@ -82,7 +122,9 @@ class GitHubClient:
                 return max(0, float(retry_after))
             except ValueError:
                 try:
-                    return max(0, parsedate_to_datetime(retry_after).timestamp() - time.time())
+                    return max(
+                        0, parsedate_to_datetime(retry_after).timestamp() - time.time()
+                    )
                 except (TypeError, ValueError, OverflowError):
                     pass
 
@@ -93,7 +135,7 @@ class GitHubClient:
             except ValueError:
                 pass
 
-        return min(BASE_RETRY_DELAY * (2 ** attempt), MAX_RETRY_DELAY)
+        return min(BASE_RETRY_DELAY * (2**attempt), MAX_RETRY_DELAY)
 
     @staticmethod
     async def _response_error(response: aiohttp.ClientResponse) -> str:
@@ -120,14 +162,16 @@ class GitHubClient:
             try:
                 response = await session.request(method, url, **kwargs)
                 await response.read()
-            except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            except (TimeoutError, aiohttp.ClientError) as e:
                 if response is not None:
                     response.release()
                 if attempt + 1 == MAX_ATTEMPTS:
                     raise RuntimeError(
                         f"GitHub API request failed after {MAX_ATTEMPTS} attempts: {e}"
                     ) from e
-                await asyncio.sleep(min(BASE_RETRY_DELAY * (2 ** attempt), MAX_RETRY_DELAY))
+                await asyncio.sleep(
+                    min(BASE_RETRY_DELAY * (2**attempt), MAX_RETRY_DELAY)
+                )
                 continue
 
             if (
@@ -160,11 +204,17 @@ class GitHubClient:
         return match.group(1), match.group(2)
 
     async def get_repo_meta(self, owner: str, repo: str) -> RepoMeta:
-        async with aiohttp.ClientSession(headers=self.headers, timeout=REQUEST_TIMEOUT) as session:
-            resp = await self._request(session, "GET", f"{GITHUB_API}/repos/{owner}/{repo}")
+        async with aiohttp.ClientSession(
+            headers=self.headers, timeout=REQUEST_TIMEOUT
+        ) as session:
+            resp = await self._request(
+                session, "GET", f"{GITHUB_API}/repos/{owner}/{repo}"
+            )
             data = await resp.json()
             resp = await self._request(
-                session, "GET", f"{GITHUB_API}/repos/{owner}/{repo}/languages",
+                session,
+                "GET",
+                f"{GITHUB_API}/repos/{owner}/{repo}/languages",
             )
             languages = await resp.json()
 
@@ -184,7 +234,9 @@ class GitHubClient:
         """Fetch open GitHub issues, excluding pull requests returned by the same API."""
         issues = []
         page = 1
-        async with aiohttp.ClientSession(headers=self.headers, timeout=REQUEST_TIMEOUT) as session:
+        async with aiohttp.ClientSession(
+            headers=self.headers, timeout=REQUEST_TIMEOUT
+        ) as session:
             while True:
                 params = {"state": "open", "per_page": 100, "page": page}
                 resp = await self._request(
@@ -204,11 +256,15 @@ class GitHubClient:
     async def list_user_repos(self) -> list[RepoSummary]:
         """List every repo the token's user owns or collaborates on (paginated)."""
         if "Authorization" not in self.headers:
-            raise RuntimeError("GITHUB_TOKEN is not set — it is required to list your repositories")
+            raise RuntimeError(
+                "GITHUB_TOKEN is not set — it is required to list your repositories"
+            )
 
         repos = []
         page = 1
-        async with aiohttp.ClientSession(headers=self.headers, timeout=REQUEST_TIMEOUT) as session:
+        async with aiohttp.ClientSession(
+            headers=self.headers, timeout=REQUEST_TIMEOUT
+        ) as session:
             while True:
                 params = {
                     "per_page": 100,
@@ -217,30 +273,35 @@ class GitHubClient:
                     "sort": "pushed",
                 }
                 resp = await self._request(
-                    session, "GET", f"{GITHUB_API}/user/repos", params=params,
+                    session,
+                    "GET",
+                    f"{GITHUB_API}/user/repos",
+                    params=params,
                 )
                 data = await resp.json()
                 if not data:
                     break
                 for r in data:
-                    repos.append(RepoSummary(
-                        id=r["id"],
-                        full_name=r["full_name"],
-                        owner=r["owner"]["login"],
-                        name=r["name"],
-                        description=r.get("description"),
-                        html_url=r["html_url"],
-                        private=r.get("private", False),
-                        fork=r.get("fork", False),
-                        archived=r.get("archived", False),
-                        language=r.get("language"),
-                        stars=r.get("stargazers_count", 0),
-                        forks=r.get("forks_count", 0),
-                        open_issues=r.get("open_issues_count", 0),
-                        default_branch=r.get("default_branch"),
-                        pushed_at=r.get("pushed_at"),
-                        updated_at=r.get("updated_at"),
-                    ))
+                    repos.append(
+                        RepoSummary(
+                            id=r["id"],
+                            full_name=r["full_name"],
+                            owner=r["owner"]["login"],
+                            name=r["name"],
+                            description=r.get("description"),
+                            html_url=r["html_url"],
+                            private=r.get("private", False),
+                            fork=r.get("fork", False),
+                            archived=r.get("archived", False),
+                            language=r.get("language"),
+                            stars=r.get("stargazers_count", 0),
+                            forks=r.get("forks_count", 0),
+                            open_issues=r.get("open_issues_count", 0),
+                            default_branch=r.get("default_branch"),
+                            pushed_at=r.get("pushed_at"),
+                            updated_at=r.get("updated_at"),
+                        )
+                    )
                 if len(data) < 100:
                     break
                 page += 1
@@ -249,7 +310,9 @@ class GitHubClient:
     async def get_tree(self, owner: str, repo: str) -> list[TreeNode]:
         """Fetch the full recursive file tree."""
         url = f"{GITHUB_API}/repos/{owner}/{repo}/git/trees/HEAD?recursive=1"
-        async with aiohttp.ClientSession(headers=self.headers, timeout=REQUEST_TIMEOUT) as session:
+        async with aiohttp.ClientSession(
+            headers=self.headers, timeout=REQUEST_TIMEOUT
+        ) as session:
             resp = await self._request(session, "GET", url)
             data = await resp.json()
 
@@ -258,11 +321,13 @@ class GitHubClient:
             path = item["path"]
             if any(skip in path.split("/") for skip in SKIP_PATHS):
                 continue
-            nodes.append(TreeNode(
-                path=path,
-                type=item["type"],
-                size=item.get("size"),
-            ))
+            nodes.append(
+                TreeNode(
+                    path=path,
+                    type=item["type"],
+                    size=item.get("size"),
+                )
+            )
         return nodes
 
     def _is_readable(self, path: str) -> bool:
@@ -271,7 +336,9 @@ class GitHubClient:
         _, ext = os.path.splitext(path)
         return ext.lower() in READABLE_EXTENSIONS
 
-    async def _fetch_file(self, session: aiohttp.ClientSession, owner: str, repo: str, path: str) -> FileFetchResult:
+    async def _fetch_file(
+        self, session: aiohttp.ClientSession, owner: str, repo: str, path: str
+    ) -> FileFetchResult:
         """Fetch a single file's content and preserve the fetch outcome separately from the payload."""
         url = f"{GITHUB_API}/repos/{owner}/{repo}/contents/{path}"
         try:
@@ -294,10 +361,14 @@ class GitHubClient:
                     category="response",
                 )
             if data.get("encoding") == "base64":
-                content = base64.b64decode(data.get("content", "") or "").decode("utf-8", errors="replace")
+                content = base64.b64decode(data.get("content", "") or "").decode(
+                    "utf-8", errors="replace"
+                )
                 return FileFetchResult(path=path, content=content, status="fetched")
             if data.get("type") == "file":
-                return FileFetchResult(path=path, content=data.get("content") or "", status="fetched")
+                return FileFetchResult(
+                    path=path, content=data.get("content") or "", status="fetched"
+                )
             return FileFetchResult(path=path, content="", status="fetched")
         except Exception as exc:
             category = "network"
@@ -316,7 +387,9 @@ class GitHubClient:
         encoded_path = quote(path, safe="/")
         url = f"{GITHUB_API}/repos/{owner}/{repo}/contents/{encoded_path}"
         try:
-            async with aiohttp.ClientSession(headers=self.headers, timeout=REQUEST_TIMEOUT) as session:
+            async with aiohttp.ClientSession(
+                headers=self.headers, timeout=REQUEST_TIMEOUT
+            ) as session:
                 resp = await self._request(session, "GET", url, allow_statuses=(404,))
                 if resp.status == 404:
                     raise ValueError(f"GitHub could not find repository file: {path}")
@@ -341,7 +414,8 @@ class GitHubClient:
     ) -> FileIndexResult:
         """Fetch file contents concurrently and keep a summary of skipped and failed files."""
         all_readable = [
-            node.path for node in tree
+            node.path
+            for node in tree
             if node.type == "blob" and self._is_readable(node.path)
         ]
         if retry_failed:
@@ -353,8 +427,11 @@ class GitHubClient:
             skipped = all_readable[max_files:]
 
         skipped.extend(
-            node.path for node in tree
-            if node.type == "blob" and node.path not in all_readable and not self._is_readable(node.path)
+            node.path
+            for node in tree
+            if node.type == "blob"
+            and node.path not in all_readable
+            and not self._is_readable(node.path)
         )
 
         results = {}
@@ -365,17 +442,23 @@ class GitHubClient:
             async with semaphore:
                 return await self._fetch_file(session, owner, repo, path)
 
-        async with aiohttp.ClientSession(headers=self.headers, timeout=REQUEST_TIMEOUT) as session:
+        async with aiohttp.ClientSession(
+            headers=self.headers, timeout=REQUEST_TIMEOUT
+        ) as session:
             tasks = [fetch_with_limit(session, path) for path in readable]
             for outcome in await asyncio.gather(*tasks):
                 if outcome.status == "failed":
-                    failed_files.append(FileFetchFailure(
-                        path=outcome.path,
-                        reason=outcome.reason or "Unknown error",
-                        category=outcome.category or "unknown",
-                    ))
+                    failed_files.append(
+                        FileFetchFailure(
+                            path=outcome.path,
+                            reason=outcome.reason or "Unknown error",
+                            category=outcome.category or "unknown",
+                        )
+                    )
                     continue
-                results[outcome.path] = outcome.content if outcome.content is not None else ""
+                results[outcome.path] = (
+                    outcome.content if outcome.content is not None else ""
+                )
 
         summary = IndexingSummary(
             complete=not failed_files and not skipped,

@@ -1,29 +1,36 @@
 from collections.abc import AsyncIterator
+
 from dotenv import load_dotenv
 
 load_dotenv()  # must run before the clients below read their env vars
 
-from dataclasses import asdict
 import json
 import re
 import uuid
+from dataclasses import asdict
 from typing import Literal
 
+import uvicorn
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-import uvicorn
 
+import db
+import llm
 from chat_tools import CHAT_TOOLS, decode_tool_arguments, read_file
+from github_client import GitHubClient
 from llm.base import LLMEvent, ToolCall
 from models import (
-    LoadRepoRequest, ChatRequest, LoadRepoResponse, TreeResponse, RepoListResponse, ProvidersResponse,
-    LLMCallsResponse, UsageSummaryResponse,
+    ChatRequest,
+    LLMCallsResponse,
+    LoadRepoRequest,
+    LoadRepoResponse,
+    ProvidersResponse,
+    RepoListResponse,
+    TreeResponse,
+    UsageSummaryResponse,
 )
-from github_client import GitHubClient
 from repo_parser import RepoParser
-import llm
-import db
 
 app = FastAPI(title="Repo Assistant API")
 
@@ -74,7 +81,8 @@ async def list_llm_calls(
 
 @app.get("/usage/summary", response_model=UsageSummaryResponse)
 async def usage_summary(
-    group_by: Literal["provider", "model", "feature", "session", "status", "day"] | None = None,
+    group_by: Literal["provider", "model", "feature", "session", "status", "day"]
+    | None = None,
     since: str | None = Query(None, description="ISO date/time (UTC), e.g. 2026-10-01"),
     session_id: str | None = None,
     provider: str | None = None,
@@ -138,7 +146,9 @@ async def load_repo(req: LoadRepoRequest):
             files = {**existing_files, **retry_files}
             indexing_summary = retry_files.summary
         else:
-            files_result = await github.get_files(owner, repo_name, tree, max_files=req.max_files)
+            files_result = await github.get_files(
+                owner, repo_name, tree, max_files=req.max_files
+            )
             files = dict(files_result)
             indexing_summary = files_result.summary
         meta = await github.get_repo_meta(owner, repo_name)
@@ -180,7 +190,9 @@ async def get_tree(session_id: str):
     session = sessions.get(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    return TreeResponse(tree=session["tree"], repo=session["repo"], owner=session["owner"])
+    return TreeResponse(
+        tree=session["tree"], repo=session["repo"], owner=session["owner"]
+    )
 
 
 @app.post("/chat")
@@ -188,7 +200,9 @@ async def chat(req: ChatRequest):
     """Stream a code generation response from the selected LLM provider."""
     session = sessions.get(req.session_id)
     if not session:
-        raise HTTPException(status_code=404, detail="Session not found — load a repo first")
+        raise HTTPException(
+            status_code=404, detail="Session not found — load a repo first"
+        )
 
     try:
         chain = llm.provider_chain(req.provider, req.model)
@@ -198,23 +212,36 @@ async def chat(req: ChatRequest):
     tree_paths = {node.path for node in session["tree"] if node.type == "blob"}
     for path in req.context_files:
         if path not in tree_paths:
-            raise HTTPException(status_code=400, detail=f"Pinned file is not in this repository: {path}")
+            raise HTTPException(
+                status_code=400, detail=f"Pinned file is not in this repository: {path}"
+            )
         if path not in session["files"]:
             try:
                 session["files"][path] = await github.get_file(
-                    session["owner"], session["repo"], path,
+                    session["owner"],
+                    session["repo"],
+                    path,
                 )
-                session["chunks"].extend(parser.chunk_files({path: session["files"][path]}))
+                session["chunks"].extend(
+                    parser.chunk_files({path: session["files"][path]})
+                )
             except (ValueError, RuntimeError) as e:
-                raise HTTPException(status_code=502, detail=f"Could not load pinned file {path}: {e}")
+                raise HTTPException(
+                    status_code=502, detail=f"Could not load pinned file {path}: {e}"
+                )
 
     provider_context_tokens = min(p.context_tokens for p in chain)
     stable_prompt = llm.build_system_prompt(
-        session["owner"], session["repo"], session["tree"], [],
+        session["owner"],
+        session["repo"],
+        session["tree"],
+        [],
     )
     stable_chars = sum(len(block["text"]) for block in stable_prompt)
     sent_chars = sum(len(chunk.content) for chunk in session["sent_chunks"])
-    history_chars = sum(len(message.get("content") or "") for message in session["history"])
+    history_chars = sum(
+        len(message.get("content") or "") for message in session["history"]
+    )
     context_budget = max(
         provider_context_tokens - (stable_chars + sent_chars + history_chars) // 4,
         0,
@@ -234,13 +261,19 @@ async def chat(req: ChatRequest):
 
     history = session["history"]
     system = llm.build_system_prompt(
-        session["owner"], session["repo"], session["tree"], session["sent_chunks"],
+        session["owner"],
+        session["repo"],
+        session["tree"],
+        session["sent_chunks"],
     )
     if _is_open_issue_list_request(req.prompt):
         try:
             issues = await github.get_open_issues(session["owner"], session["repo"])
         except Exception as e:
-            raise HTTPException(status_code=502, detail=f"GitHub API error while fetching open issues: {e}")
+            raise HTTPException(
+                status_code=502,
+                detail=f"GitHub API error while fetching open issues: {e}",
+            )
 
         issue_records = [
             {
@@ -252,17 +285,19 @@ async def chat(req: ChatRequest):
             }
             for issue in issues
         ]
-        system.append({
-            "type": "text",
-            "text": (
-                "## Live GitHub Open Issues\n"
-                "The following records were fetched from GitHub for this repository when this message was received. "
-                "They contain issues only, not pull requests. Use these records for issue counts and links; do not "
-                "invent or supplement issue details.\n"
-                f"Open issue count: {len(issue_records)}\n"
-                f"Issues: {json.dumps(issue_records, ensure_ascii=False)}"
-            ),
-        })
+        system.append(
+            {
+                "type": "text",
+                "text": (
+                    "## Live GitHub Open Issues\n"
+                    "The following records were fetched from GitHub for this repository when this message was received. "
+                    "They contain issues only, not pull requests. Use these records for issue counts and links; do not "
+                    "invent or supplement issue details.\n"
+                    f"Open issue count: {len(issue_records)}\n"
+                    f"Issues: {json.dumps(issue_records, ensure_ascii=False)}"
+                ),
+            }
+        )
     messages = [*history, {"role": "user", "content": req.prompt}]
     request_id = str(uuid.uuid4())
 
@@ -308,28 +343,32 @@ async def chat(req: ChatRequest):
                     completed = True
                     break
 
-                messages.append({
-                    "role": "assistant",
-                    "content": round_text or None,
-                    "tool_calls": [
-                        {
-                            "id": call.id,
-                            "type": "function",
-                            "function": {
-                                "name": call.name,
-                                "arguments": json.dumps(call.arguments),
-                            },
-                        }
-                        for call in tool_calls
-                    ],
-                })
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": round_text or None,
+                        "tool_calls": [
+                            {
+                                "id": call.id,
+                                "type": "function",
+                                "function": {
+                                    "name": call.name,
+                                    "arguments": json.dumps(call.arguments),
+                                },
+                            }
+                            for call in tool_calls
+                        ],
+                    }
+                )
                 for call in tool_calls:
                     result = await _execute_chat_tool(session, call)
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": call.id,
-                        "content": result,
-                    })
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call.id,
+                            "content": result,
+                        }
+                    )
 
             if not completed:
                 yield "\n\n[Stopped after too many consecutive tool calls.]"
@@ -349,7 +388,9 @@ async def chat(req: ChatRequest):
                 session["history"] = history[-40:]
 
     return StreamingResponse(
-        stream(), media_type="text/plain", headers={"X-LLM-Request-Id": request_id},
+        stream(),
+        media_type="text/plain",
+        headers={"X-LLM-Request-Id": request_id},
     )
 
 
@@ -374,10 +415,7 @@ async def _execute_chat_tool(session: dict, call: ToolCall) -> str:
         path = arguments.get("path")
         if not isinstance(path, str):
             return "read_file requires a string path from the repository file tree."
-        tree_paths = {
-            node.path for node in session["tree"]
-            if node.type == "blob"
-        }
+        tree_paths = {node.path for node in session["tree"] if node.type == "blob"}
         if path not in tree_paths:
             return f"Path is not a file in this repository: {path}"
 
@@ -391,7 +429,9 @@ async def _execute_chat_tool(session: dict, call: ToolCall) -> str:
 
         start_line = arguments.get("start_line", 1)
         end_line = arguments.get("end_line")
-        if not isinstance(start_line, int) or (end_line is not None and not isinstance(end_line, int)):
+        if not isinstance(start_line, int) or (
+            end_line is not None and not isinstance(end_line, int)
+        ):
             return "start_line and end_line must be integers."
         return read_file(
             files={path: content},

@@ -16,7 +16,10 @@ class RepoParserTests(unittest.TestCase):
         chunks = self.parser.chunk_files({"misc.py": "the to add and the"})
 
         selected = self.parser.select_relevant_chunks(
-            chunks, "the to add", context_files=[], max_tokens=100,
+            chunks,
+            "the to add",
+            context_files=[],
+            max_tokens=100,
         )
 
         self.assertEqual(selected, [])
@@ -26,20 +29,28 @@ class RepoParserTests(unittest.TestCase):
         chunks = self.parser.chunk_files({"backend/cache.py": content})
 
         selected = self.parser.select_relevant_chunks(
-            chunks, "cacheboundarymarker", context_files=[], max_tokens=1_000,
+            chunks,
+            "cacheboundarymarker",
+            context_files=[],
+            max_tokens=1_000,
         )
 
         self.assertEqual(len(selected), 1)
         self.assertIn("cacheboundarymarker", selected[0].content)
 
     def test_oversized_chunk_does_not_prevent_later_relevant_chunk(self):
-        chunks = self.parser.chunk_files({
-            "large.py": "cache routing " * 100,
-            "small.py": "cache",
-        })
+        chunks = self.parser.chunk_files(
+            {
+                "large.py": "cache routing " * 100,
+                "small.py": "cache",
+            }
+        )
 
         selected = self.parser.select_relevant_chunks(
-            chunks, "cache routing", context_files=[], max_tokens=2,
+            chunks,
+            "cache routing",
+            context_files=[],
+            max_tokens=2,
         )
 
         self.assertEqual([chunk.path for chunk in selected], ["small.py"])
@@ -48,7 +59,10 @@ class RepoParserTests(unittest.TestCase):
         chunks = self.parser.chunk_files({"pinned.py": "important " * 100})
 
         selected = self.parser.select_relevant_chunks(
-            chunks, "unrelated", context_files=["pinned.py"], max_tokens=0,
+            chunks,
+            "unrelated",
+            context_files=["pinned.py"],
+            max_tokens=0,
         )
 
         self.assertEqual([chunk.path for chunk in selected], ["pinned.py"])
@@ -57,7 +71,8 @@ class RepoParserTests(unittest.TestCase):
         content = ("ordinary line\n" * 1500) + "cacheboundarymarker = True\n"
 
         result = self.parser.search_code(
-            {"backend/cache.py": content}, "cacheboundarymarker",
+            {"backend/cache.py": content},
+            "cacheboundarymarker",
         )
 
         self.assertIn("backend/cache.py", result)
@@ -66,14 +81,19 @@ class RepoParserTests(unittest.TestCase):
     def test_known_answer_file_is_readable_without_keyword_match(self):
         fixture_path = Path(__file__).with_name("retrieval_cases.json")
         cases = json.loads(fixture_path.read_text(encoding="utf-8"))
-        no_keyword_case = next(case for case in cases if case["retrieval"] == "read_file")
+        no_keyword_case = next(
+            case for case in cases if case["retrieval"] == "read_file"
+        )
         repo_root = Path(__file__).parents[2]
         answer_path = no_keyword_case["answer_files"][0]
         answer_source = (repo_root / answer_path).read_text(encoding="utf-8")
         chunks = self.parser.chunk_files({answer_path: answer_source})
 
         selected = self.parser.select_relevant_chunks(
-            chunks, no_keyword_case["question"], context_files=[], max_tokens=10_000,
+            chunks,
+            no_keyword_case["question"],
+            context_files=[],
+            max_tokens=10_000,
         )
         self.assertEqual(selected, [])
 
@@ -106,7 +126,9 @@ class RepoParserTests(unittest.TestCase):
     def test_cacheable_prompt_prefix_is_stable_when_context_grows(self):
         tree = [TreeNode(path="backend/auth.py", type="blob")]
         first = build_system_prompt("owner", "repo", tree, [])
-        chunk = self.parser.chunk_files({"backend/auth.py": "def authenticate(): pass"})[0]
+        chunk = self.parser.chunk_files(
+            {"backend/auth.py": "def authenticate(): pass"}
+        )[0]
         second = build_system_prompt("owner", "repo", tree, [chunk])
 
         self.assertEqual(first[0], second[0])
@@ -119,7 +141,10 @@ class RepoParserTests(unittest.TestCase):
         chunks = self.parser.chunk_files({"large.txt": content})
 
         self.assertEqual("".join(chunk.content for chunk in chunks), content)
-        self.assertEqual(sum(chunk.token_estimate for chunk in chunks), (len(content) + 3) // CHARS_PER_TOKEN)
+        self.assertEqual(
+            sum(chunk.token_estimate for chunk in chunks),
+            (len(content) + 3) // CHARS_PER_TOKEN,
+        )
 
 
 if __name__ == "__main__":

@@ -22,9 +22,7 @@ def build_system_prompt(
     tree: list,
     chunks: list[FileChunk],
 ) -> list[dict]:
-    paths = "\n".join(
-        f"- {node.path}" for node in tree if node.type == "blob"
-    )
+    paths = "\n".join(f"- {node.path}" for node in tree if node.type == "blob")
     stable = (
         f"{SYSTEM_PROMPT}\n\n{RETRIEVAL_INSTRUCTIONS}\n\n"
         f"Repository: {repo_owner}/{repo_name}\n\n"
