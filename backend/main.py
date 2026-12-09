@@ -135,8 +135,8 @@ async def load_repo(req: LoadRepoRequest):
         tree_result = await github.get_tree(owner, repo_name)
         tree = tree_result.nodes
         tree_truncated = tree_result.truncated
+        session_state = sessions.get(req.session_id, {})
         if req.retry_failed:
-            session_state = sessions.get(req.session_id, {})
             existing_files = session_state.get("files", {})
             retry_files = await github.get_files(
                 owner,
@@ -146,7 +146,40 @@ async def load_repo(req: LoadRepoRequest):
                 retry_failed=req.retry_failed,
             )
             files = {**existing_files, **retry_files}
-            indexing_summary = retry_files.summary
+            previous_summary = session_state.get("indexing_summary")
+            retry_summary = retry_files.summary
+
+            if previous_summary is not None:
+                retry_paths = set(req.retry_failed)
+                previous_failed = [
+                    failure
+                    for failure in previous_summary.failed_files
+                    if failure.path not in retry_paths
+                ]
+                merged_failed = {
+                    failure.path: failure
+                    for failure in [*previous_failed, *retry_summary.failed_files]
+                }
+                merged_skipped = set(previous_summary.skipped_files) - retry_paths
+                merged_skipped.update(retry_summary.skipped_files)
+                merged_excluded = set(previous_summary.excluded_files)
+                merged_excluded.update(retry_summary.excluded_files)
+                indexing_summary = retry_summary.model_copy(
+                    update={
+                        "fetched": len(files),
+                        "failed": len(merged_failed),
+                        "failed_files": sorted(
+                            merged_failed.values(), key=lambda failure: failure.path
+                        ),
+                        "skipped": len(merged_skipped),
+                        "skipped_files": sorted(merged_skipped),
+                        "excluded": len(merged_excluded),
+                        "excluded_files": sorted(merged_excluded),
+                        "complete": not merged_failed and not merged_skipped,
+                    }
+                )
+            else:
+                indexing_summary = retry_summary
         else:
             files_result = await github.get_files(
                 owner, repo_name, tree, max_files=req.max_files
@@ -167,9 +200,12 @@ async def load_repo(req: LoadRepoRequest):
         "files": files,
         "chunks": chunks,
         "meta": meta,
-        "history": [],
-        "sent_chunks": [],
-        "sent_chunk_keys": set(),
+        "history": session_state.get("history", []) if req.retry_failed else [],
+        "sent_chunks": session_state.get("sent_chunks", []) if req.retry_failed else [],
+        "sent_chunk_keys": (
+            session_state.get("sent_chunk_keys", set()) if req.retry_failed else set()
+        ),
+        "indexing_summary": indexing_summary,
     }
 
     return LoadRepoResponse(

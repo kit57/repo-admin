@@ -212,6 +212,57 @@ class GitHubRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.indexing.failed_files[0].path, "bad.py")
         self.assertEqual(result.indexing.complete, False)
 
+    async def test_get_files_treats_excluded_types_as_complete(self):
+        tree = [
+            type("Node", (), {"path": "app.py", "type": "blob"})(),
+            type("Node", (), {"path": "logo.png", "type": "blob"})(),
+            type("Node", (), {"path": "LICENSE", "type": "blob"})(),
+            type("Node", (), {"path": "folder", "type": "tree"})(),
+        ]
+
+        async def fake_fetch_file(session, owner, repo, path):
+            return FileFetchResult(path=path, content="print('ok')", status="fetched")
+
+        with patch.object(self.client, "_fetch_file", new=fake_fetch_file):
+            result = await self.client.get_files("owner", "repo", tree)
+
+        self.assertTrue(result.indexing.complete)
+        self.assertEqual(result.indexing.skipped, 0)
+        self.assertEqual(result.indexing.excluded, 1)
+        self.assertEqual(result.indexing.excluded_files, ["logo.png"])
+
+    async def test_get_files_reports_paths_over_limit_as_skipped(self):
+        tree = [
+            type("Node", (), {"path": f"src/file-{index}.py", "type": "blob"})()
+            for index in range(3)
+        ]
+
+        async def fake_fetch_file(session, owner, repo, path):
+            return FileFetchResult(path=path, content="print('ok')", status="fetched")
+
+        with patch.object(self.client, "_fetch_file", new=fake_fetch_file):
+            result = await self.client.get_files("owner", "repo", tree, max_files=2)
+
+        self.assertFalse(result.indexing.complete)
+        self.assertEqual(result.indexing.skipped, 1)
+        self.assertEqual(result.indexing.skipped_files, ["src/file-2.py"])
+
+    async def test_retry_reports_paths_that_are_not_readable_files(self):
+        tree = [
+            type("Node", (), {"path": "app.py", "type": "blob"})(),
+            type("Node", (), {"path": "logo.png", "type": "blob"})(),
+        ]
+
+        result = await self.client.get_files(
+            "owner", "repo", tree, retry_failed=["logo.png", "missing.py"]
+        )
+
+        self.assertFalse(result.indexing.complete)
+        self.assertEqual(
+            result.indexing.skipped_files,
+            ["logo.png", "missing.py"],
+        )
+
     def test_requests_have_explicit_connect_and_total_timeouts(self):
         self.assertEqual(REQUEST_TIMEOUT.connect, 5)
         self.assertEqual(REQUEST_TIMEOUT.total, 30)

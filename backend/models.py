@@ -16,6 +16,8 @@ class IndexingSummary(BaseModel):
     failed: int = 0
     failed_files: list[FileFetchFailure] = Field(default_factory=list)
     skipped_files: list[str] = Field(default_factory=list)
+    excluded: int = 0
+    excluded_files: list[str] = Field(default_factory=list)
 
 
 class LoadRepoRequest(BaseModel):

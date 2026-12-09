@@ -71,6 +71,20 @@ SKIP_PATHS = {
     "Pipfile.lock",
 }
 
+READABLE_EXTENSIONLESS_NAMES = {
+    "dockerfile",
+    "makefile",
+    "gnumakefile",
+    "license",
+    "licence",
+    "rakefile",
+    "gemfile",
+    "procfile",
+    "justfile",
+    "jenkinsfile",
+    "vagrantfile",
+}
+
 
 @dataclass
 class FileFetchResult:
@@ -339,6 +353,9 @@ class GitHubClient:
     def _is_readable(self, path: str) -> bool:
         if any(skip in path.split("/") for skip in SKIP_PATHS):
             return False
+        basename = path.rsplit("/", 1)[-1].lower()
+        if basename in READABLE_EXTENSIONLESS_NAMES:
+            return True
         _, ext = os.path.splitext(path)
         return ext.lower() in READABLE_EXTENSIONS
 
@@ -424,21 +441,21 @@ class GitHubClient:
             for node in tree
             if node.type == "blob" and self._is_readable(node.path)
         ]
+        excluded = sorted(
+            {
+                node.path
+                for node in tree
+                if node.type == "blob" and not self._is_readable(node.path)
+            }
+        )
         if retry_failed:
             retry_set = set(retry_failed)
             readable = [path for path in all_readable if path in retry_set]
-            skipped = [path for path in retry_failed if path not in retry_set]
+            readable_set = set(readable)
+            skipped = [path for path in retry_failed if path not in readable_set]
         else:
             readable = all_readable[:max_files]
             skipped = all_readable[max_files:]
-
-        skipped.extend(
-            node.path
-            for node in tree
-            if node.type == "blob"
-            and node.path not in all_readable
-            and not self._is_readable(node.path)
-        )
 
         results = {}
         failed_files = []
@@ -473,5 +490,7 @@ class GitHubClient:
             failed=len(failed_files),
             failed_files=failed_files,
             skipped_files=sorted(set(skipped)),
+            excluded=len(excluded),
+            excluded_files=excluded,
         )
         return FileIndexResult(results, summary)

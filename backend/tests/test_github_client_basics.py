@@ -44,3 +44,17 @@ def test_is_readable_accepts_source_and_documentation(path):
 )
 def test_is_readable_rejects_skipped_folders_and_extensions(path):
     assert not GitHubClient()._is_readable(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "Dockerfile",
+        "Makefile",
+        "LICENSE",
+        "config/Procfile",
+        "Jenkinsfile",
+    ],
+)
+def test_is_readable_accepts_well_known_extensionless_files(path):
+    assert GitHubClient()._is_readable(path)
