@@ -356,6 +356,8 @@ class GitHubClient:
         basename = path.rsplit("/", 1)[-1].lower()
         if basename in READABLE_EXTENSIONLESS_NAMES:
             return True
+        if basename.endswith(".env.example"):
+            return True
         _, ext = os.path.splitext(path)
         return ext.lower() in READABLE_EXTENSIONS
 
@@ -363,7 +365,8 @@ class GitHubClient:
         self, session: aiohttp.ClientSession, owner: str, repo: str, path: str
     ) -> FileFetchResult:
         """Fetch a single file's content and preserve the fetch outcome separately from the payload."""
-        url = f"{GITHUB_API}/repos/{owner}/{repo}/contents/{path}"
+        encoded_path = quote(path, safe="/")
+        url = f"{GITHUB_API}/repos/{owner}/{repo}/contents/{encoded_path}"
         try:
             resp = await self._request(session, "GET", url, allow_error_status=True)
             if resp.status != 200:

@@ -178,6 +178,31 @@ class GitHubRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.category, "http")
         self.assertIn("500", result.reason)
 
+    async def test_fetch_file_encodes_special_characters_in_paths(self):
+        class SuccessResponse:
+            status = 200
+
+            async def json(self):
+                return {"encoding": "base64", "content": ""}
+
+            def release(self):
+                pass
+
+        requested_urls = []
+
+        async def fake_request(*args, **kwargs):
+            requested_urls.append(args[2])
+            return SuccessResponse()
+
+        session = AsyncMock()
+        with patch.object(self.client, "_request", new=fake_request):
+            result = await self.client._fetch_file(
+                session, "owner", "repo", "docs/my file#.md"
+            )
+
+        self.assertEqual(result.status, "fetched")
+        self.assertIn("/docs/my%20file%23.md", requested_urls[0])
+
     async def test_get_files_can_retry_only_failed_paths(self):
         tree = [
             type("Node", (), {"path": "ok.py", "type": "blob"})(),

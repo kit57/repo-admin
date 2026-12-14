@@ -27,6 +27,8 @@ def test_parse_url_rejects_non_github_urls(url):
         "src/app.py",
         "frontend/src/App.jsx",
         "README.md",
+        ".env.example",
+        "config/local.env.example",
     ],
 )
 def test_is_readable_accepts_source_and_documentation(path):

@@ -133,4 +133,41 @@ describe("useSession", () => {
       tree: [],
     });
   });
+
+  it("preserves chat messages when retrying failed files", async () => {
+    api.loadRepo
+      .mockResolvedValueOnce({
+        meta: { full_name: "owner/repo" },
+        file_count: 10,
+        partial: true,
+        indexing: {
+          failed: 1,
+          skipped: 0,
+          failed_files: [{ path: "bad.py" }],
+        },
+      })
+      .mockResolvedValueOnce({
+        meta: { full_name: "owner/repo" },
+        file_count: 11,
+        partial: false,
+        indexing: { failed: 0, skipped: 0, failed_files: [] },
+      });
+
+    const { result } = renderHook(() => useSession());
+    await act(async () => {
+      await result.current.load("https://github.com/owner/repo");
+    });
+    act(() => {
+      result.current.chat("keep this message");
+    });
+
+    await act(async () => {
+      await result.current.load("https://github.com/owner/repo", ["bad.py"]);
+    });
+
+    expect(result.current.messages.some(message =>
+      message.content === "keep this message"
+    )).toBe(true);
+    expect(result.current.messages.at(-1).content).toContain("Repo loaded");
+  });
 });

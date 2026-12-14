@@ -132,6 +132,86 @@ def test_load_repo_returns_entries_after_index_200(api_client, monkeypatch):
     assert tree_response.json()["truncated"] is True
 
 
+def test_retry_merge_preserves_history_and_whole_repo_summary(api_client, monkeypatch):
+    import github_client
+    import main
+    from github_client import FileIndexResult, IndexingSummary, TreeResult
+    from models import FileFetchFailure, RepoMeta, TreeNode
+
+    session_id = "retry-summary"
+    main.sessions[session_id] = {
+        "files": {"ok.py": "print('ok')"},
+        "history": [{"role": "user", "content": "previous question"}],
+        "sent_chunks": [{"path": "ok.py"}],
+        "sent_chunk_keys": {("ok.py", 1, 2)},
+        "indexing_summary": IndexingSummary(
+            complete=False,
+            fetched=1,
+            failed=1,
+            failed_files=[
+                FileFetchFailure(
+                    path="bad.py",
+                    reason="GitHub returned HTTP 500",
+                    category="http",
+                )
+            ],
+            skipped=1,
+            skipped_files=["large.bin"],
+        ),
+    }
+
+    async def fake_get_tree(owner, repo):
+        return TreeResult(
+            nodes=[
+                TreeNode(path="ok.py", type="blob"),
+                TreeNode(path="bad.py", type="blob"),
+                TreeNode(path="large.bin", type="blob"),
+            ]
+        )
+
+    async def fake_get_files(owner, repo, tree, max_files=300, retry_failed=None):
+        assert retry_failed == ["bad.py"]
+        return FileIndexResult(
+            {"bad.py": "print('fixed')"},
+            IndexingSummary(
+                complete=True,
+                fetched=1,
+                failed=0,
+                failed_files=[],
+                skipped=0,
+                skipped_files=[],
+            ),
+        )
+
+    async def fake_get_repo_meta(owner, repo):
+        return RepoMeta(full_name="owner/repo")
+
+    monkeypatch.setattr(main.github, "get_tree", fake_get_tree)
+    monkeypatch.setattr(main.github, "get_files", fake_get_files)
+    monkeypatch.setattr(main.github, "get_repo_meta", fake_get_repo_meta)
+
+    response = api_client.post(
+        "/repo/load",
+        json={
+            "url": "https://github.com/owner/repo",
+            "session_id": session_id,
+            "retry_failed": ["bad.py"],
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["complete"] is False
+    assert data["indexing"]["fetched"] == 2
+    assert data["indexing"]["failed"] == 0
+    assert data["indexing"]["skipped_files"] == ["large.bin"]
+
+    session = main.sessions[session_id]
+    assert session["history"] == [{"role": "user", "content": "previous question"}]
+    assert session["sent_chunks"] == [{"path": "ok.py"}]
+    assert session["sent_chunk_keys"] == {("ok.py", 1, 2)}
+
+
 def test_chat_returns_404_for_unknown_session(api_client):
     response = api_client.post(
         "/chat",

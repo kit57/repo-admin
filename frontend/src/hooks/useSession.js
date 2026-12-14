@@ -30,7 +30,11 @@ export function useSession() {
       const partialMessage = data.partial
         ? `Partial index: ${data.file_count} files indexed, ${data.indexing?.failed ?? failedFiles.length} failed, ${data.indexing?.skipped ?? data.skipped_files?.length ?? 0} skipped. Retry the failed files to finish loading the repo.`
         : `Repo loaded. Indexed **${data.file_count} files** from \`${data.meta.full_name}\`. What would you like to build?`;
-      setMessages([{ role: "assistant", content: partialMessage }]);
+      if (retryFailed.length) {
+        setMessages(prev => [...prev, { role: "assistant", content: partialMessage }]);
+      } else {
+        setMessages([{ role: "assistant", content: partialMessage }]);
+      }
       return data;
     } catch (e) {
       setError(e.message);
