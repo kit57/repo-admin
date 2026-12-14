@@ -133,7 +133,6 @@ def test_load_repo_returns_entries_after_index_200(api_client, monkeypatch):
 
 
 def test_retry_merge_preserves_history_and_whole_repo_summary(api_client, monkeypatch):
-    import github_client
     import main
     from github_client import FileIndexResult, IndexingSummary, TreeResult
     from models import FileFetchFailure, RepoMeta, TreeNode
