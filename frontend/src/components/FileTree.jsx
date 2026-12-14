@@ -12,6 +12,24 @@ function getFileIcon(path) {
   return FILE_ICONS[ext] || "📄";
 }
 
+function formatFileSize(bytes) {
+  if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) return null;
+  if (bytes < 1024) return `${bytes} B`;
+
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unitIndex = -1;
+  do {
+    value /= 1024;
+    unitIndex += 1;
+  } while (value >= 1024 && unitIndex < units.length - 1);
+
+  const rounded = value >= 10
+    ? Math.round(value).toString()
+    : value.toFixed(1).replace(/\.0$/, "");
+  return `${rounded} ${units[unitIndex]}`;
+}
+
 function buildTree(nodes) {
   const root = {};
   for (const node of nodes) {
@@ -34,6 +52,7 @@ function TreeNode({ name, node, depth = 0, onSelect, activeFile }) {
 
   if (node.__leaf) {
     const active = activeFile === node.path;
+    const size = formatFileSize(node.size);
     return (
       <div
         className={`tree-item ${active ? "active" : ""}`}
@@ -41,7 +60,8 @@ function TreeNode({ name, node, depth = 0, onSelect, activeFile }) {
         onClick={() => onSelect(node.path)}
       >
         <span className="tree-icon">{getFileIcon(name)}</span>
-        {name}
+        <span className="tree-file-name">{name}</span>
+        {size && <span className="tree-file-size" title={`${node.size} bytes`}>{size}</span>}
       </div>
     );
   }
