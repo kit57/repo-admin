@@ -41,6 +41,28 @@ export async function getSessionUsage(sessionId) {
   return data.total;
 }
 
+export async function getUsageSummary({ groupBy, since } = {}) {
+  const params = new URLSearchParams();
+  if (groupBy) params.set("group_by", groupBy);
+  if (since) params.set("since", since);
+  const query = params.toString();
+  return jsonOrThrow(
+    await fetch(`${BASE}/usage/summary${query ? `?${query}` : ""}`),
+    "Failed to fetch usage summary",
+  );
+}
+
+export async function getUsageCalls({ limit = 100, since, provider } = {}) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (since) params.set("since", since);
+  if (provider) params.set("provider", provider);
+  const data = await jsonOrThrow(
+    await fetch(`${BASE}/usage/calls?${params}`),
+    "Failed to fetch recent usage calls",
+  );
+  return data.calls;
+}
+
 /**
  * Stream a chat response. Calls onToken for each streamed chunk.
  * Returns the full response string.

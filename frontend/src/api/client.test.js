@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getSessionUsage, getTree, loadRepo } from "./client";
+import { getSessionUsage, getTree, getUsageCalls, getUsageSummary, loadRepo } from "./client";
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
@@ -48,6 +48,36 @@ describe("api client", () => {
     });
 
     await expect(getSessionUsage("session-1")).resolves.toEqual({ cost_usd: 1.25 });
+  });
+
+  it("requests usage summaries with grouping and range filters", async () => {
+    fetch.mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ groups: [], total: { calls: 0 } }),
+    });
+
+    await getUsageSummary({ groupBy: "day", since: "2026-12-01" });
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/usage\/summary\?group_by=day&since=2026-12-01$/),
+    );
+  });
+
+  it("requests recent calls with provider, range, and limit filters", async () => {
+    fetch.mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ calls: [] }),
+    });
+
+    await expect(getUsageCalls({
+      limit: 50,
+      since: "2026-12-01",
+      provider: "openai",
+    })).resolves.toEqual([]);
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/usage\/calls\?limit=50&since=2026-12-01&provider=openai$/),
+    );
   });
 
   it("uses backend detail for tree fetch errors", async () => {
