@@ -45,7 +45,7 @@ def test_load_repo_reports_partial_indexing_when_files_fail(api_client, monkeypa
     from github_client import TreeResult
     from models import FileFetchFailure, RepoMeta, TreeNode
 
-    async def fake_get_tree(owner, repo):
+    async def fake_get_tree(owner, repo, ref=None):
         return TreeResult(
             nodes=[
                 TreeNode(path="ok.py", type="blob"),
@@ -53,7 +53,9 @@ def test_load_repo_reports_partial_indexing_when_files_fail(api_client, monkeypa
             ]
         )
 
-    async def fake_get_files(owner, repo, tree, max_files=300, retry_failed=None):
+    async def fake_get_files(
+        owner, repo, tree, max_files=300, retry_failed=None, ref=None
+    ):
         class FakeResult(dict):
             def __init__(self):
                 super().__init__({"ok.py": "print('ok')"})
@@ -99,10 +101,12 @@ def test_load_repo_returns_entries_after_index_200(api_client, monkeypatch):
 
     nodes = [TreeNode(path=f"src/file-{index}.py", type="blob") for index in range(201)]
 
-    async def fake_get_tree(owner, repo):
+    async def fake_get_tree(owner, repo, ref=None):
         return TreeResult(nodes=nodes, truncated=True)
 
-    async def fake_get_files(owner, repo, tree, max_files=300, retry_failed=None):
+    async def fake_get_files(
+        owner, repo, tree, max_files=300, retry_failed=None, ref=None
+    ):
         return FileIndexResult(
             {"src/file-200.py": "print('ok')"},
             IndexingSummary(complete=True),
@@ -159,7 +163,7 @@ def test_retry_merge_preserves_history_and_whole_repo_summary(api_client, monkey
         ),
     }
 
-    async def fake_get_tree(owner, repo):
+    async def fake_get_tree(owner, repo, ref=None):
         return TreeResult(
             nodes=[
                 TreeNode(path="ok.py", type="blob"),
@@ -168,8 +172,11 @@ def test_retry_merge_preserves_history_and_whole_repo_summary(api_client, monkey
             ]
         )
 
-    async def fake_get_files(owner, repo, tree, max_files=300, retry_failed=None):
+    async def fake_get_files(
+        owner, repo, tree, max_files=300, retry_failed=None, ref=None
+    ):
         assert retry_failed == ["bad.py"]
+        assert ref == "main"
         return FileIndexResult(
             {"bad.py": "print('fixed')"},
             IndexingSummary(
@@ -209,6 +216,72 @@ def test_retry_merge_preserves_history_and_whole_repo_summary(api_client, monkey
     assert session["history"] == [{"role": "user", "content": "previous question"}]
     assert session["sent_chunks"] == [{"path": "ok.py"}]
     assert session["sent_chunk_keys"] == {("ok.py", 1, 2)}
+
+
+def test_load_repo_uses_ref_from_tree_url_and_returns_commit_sha(
+    api_client, monkeypatch
+):
+    import main
+    from github_client import FileIndexResult, IndexingSummary, TreeResult
+    from models import RepoMeta, TreeNode
+
+    requested = {}
+
+    async def fake_get_tree(owner, repo, ref=None):
+        requested["tree_ref"] = ref
+        return TreeResult(
+            nodes=[TreeNode(path="README.md", type="blob")], commit_sha="abc123456789"
+        )
+
+    async def fake_get_files(
+        owner, repo, tree, max_files=300, retry_failed=None, ref=None
+    ):
+        requested["files_ref"] = ref
+        return FileIndexResult({"README.md": "branch content"}, IndexingSummary())
+
+    async def fake_get_repo_meta(owner, repo):
+        return RepoMeta(full_name="owner/repo", default_branch="main")
+
+    monkeypatch.setattr(main.github, "get_tree", fake_get_tree)
+    monkeypatch.setattr(main.github, "get_files", fake_get_files)
+    monkeypatch.setattr(main.github, "get_repo_meta", fake_get_repo_meta)
+
+    response = api_client.post(
+        "/repo/load",
+        json={
+            "url": "https://github.com/owner/repo/tree/feature-x",
+            "session_id": "feature-session",
+        },
+    )
+
+    assert response.status_code == 200
+    assert requested == {"tree_ref": "feature-x", "files_ref": "feature-x"}
+    assert response.json()["ref"] == "feature-x"
+    assert response.json()["commit_sha"] == "abc123456789"
+    assert main.sessions["feature-session"]["ref"] == "feature-x"
+
+
+def test_load_repo_returns_404_for_unknown_ref(api_client, monkeypatch):
+    import main
+    from github_client import GitHubRefNotFound
+    from models import RepoMeta
+
+    async def fake_get_repo_meta(owner, repo):
+        return RepoMeta(full_name="owner/repo", default_branch="main")
+
+    async def fake_get_tree(owner, repo, ref=None):
+        raise GitHubRefNotFound(f"GitHub ref '{ref}' was not found")
+
+    monkeypatch.setattr(main.github, "get_repo_meta", fake_get_repo_meta)
+    monkeypatch.setattr(main.github, "get_tree", fake_get_tree)
+
+    response = api_client.post(
+        "/repo/load",
+        json={"url": "https://github.com/owner/repo", "ref": "no-such-ref"},
+    )
+
+    assert response.status_code == 404
+    assert "no-such-ref" in response.json()["detail"]
 
 
 def test_chat_returns_404_for_unknown_session(api_client):

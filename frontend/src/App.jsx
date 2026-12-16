@@ -14,6 +14,7 @@ export default function App() {
   } = useSession();
 
   const [repoUrl, setRepoUrl] = useState("");
+  const [repoRef, setRepoRef] = useState("");
   const [activeFile, setActiveFile] = useState(null);
   const [view, setView] = useState("repos"); // "repos" | "chat" | "usage"
   const [openingUrl, setOpeningUrl] = useState(null);
@@ -24,7 +25,7 @@ export default function App() {
     setFailedOpenUrl(null);
     setRepoUrl(url);
     try {
-      const loadedRepo = await load(url, retryFailed);
+      const loadedRepo = await load(url, retryFailed, repoRef.trim() || undefined);
       if (loadedRepo) {
         if (repo?.meta.full_name?.toLowerCase() !== loadedRepo.meta.full_name.toLowerCase()) {
           setActiveFile(null);
@@ -65,7 +66,7 @@ export default function App() {
           <button className={view === "chat" ? "active" : ""} onClick={() => setView("chat")}>Chat</button>
           <button className={view === "usage" ? "active" : ""} onClick={() => setView("usage")}>Usage</button>
         </nav>
-        {view !== "usage" && <form onSubmit={handleLoad} style={{ display: "flex", gap: 8, flex: 1, maxWidth: 560 }}>
+        {view !== "usage" && <form onSubmit={handleLoad} style={{ display: "flex", gap: 8, flex: 1, maxWidth: 760 }}>
           <div className="repo-input-wrap" style={{ flex: 1 }}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
@@ -78,6 +79,14 @@ export default function App() {
               onChange={e => setRepoUrl(e.target.value)}
             />
           </div>
+          <input
+            className="repo-ref-input"
+            type="text"
+            aria-label="Branch, tag, or commit"
+            placeholder="Branch / tag / SHA"
+            value={repoRef}
+            onChange={e => setRepoRef(e.target.value)}
+          />
           <button className="load-btn" type="submit" disabled={loading}>
             {loading ? "Loading…" : "Load"}
           </button>
@@ -92,6 +101,9 @@ export default function App() {
             <>
               <div className="dot" />
               {repo.partial ? "partial index" : "indexed"} · {repo.file_count?.toLocaleString()} files
+              <span className="loaded-ref" title={repo.commit_sha || undefined}>
+                {repo.ref || "default"} · {repo.commit_sha ? repo.commit_sha.slice(0, 7) : "SHA unavailable"}
+              </span>
               {repo.truncated && (
                 <span style={{ color: "#fbbf24", marginLeft: 8 }}>
                   GitHub returned a truncated file tree

@@ -15,6 +15,20 @@ def test_parse_url(url, expected):
     assert GitHubClient().parse_url(url) == expected
 
 
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://github.com/owner/repo", None),
+        ("https://github.com/owner/repo/tree/feature-x", "feature-x"),
+        ("https://github.com/owner/repo/tree/release-1/src/app.py", "release-1"),
+        ("https://github.com/owner/repo/tree/feature%2Fx", "feature/x"),
+        ("https://github.com/owner/repo/blob/abc123/README.md", "abc123"),
+    ],
+)
+def test_parse_ref(url, expected):
+    assert GitHubClient.parse_ref(url) == expected
+
+
 @pytest.mark.parametrize("url", ["not a url", "https://gitlab.com/owner/repo"])
 def test_parse_url_rejects_non_github_urls(url):
     with pytest.raises(ValueError):

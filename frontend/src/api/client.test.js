@@ -23,6 +23,22 @@ describe("api client", () => {
     );
   });
 
+  it("loads a repository at an explicitly selected ref", async () => {
+    fetch.mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ file_count: 10, ref: "feature-x" }),
+    });
+
+    await loadRepo("https://github.com/owner/repo", "session-1", [], "feature-x");
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/repo\/load$/),
+      expect.objectContaining({
+        body: expect.stringContaining('"ref":"feature-x"'),
+      }),
+    );
+  });
+
   it("uses backend detail for API errors", async () => {
     fetch.mockResolvedValue({
       ok: false,

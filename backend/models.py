@@ -22,6 +22,7 @@ class IndexingSummary(BaseModel):
 
 class LoadRepoRequest(BaseModel):
     url: str
+    ref: str | None = None
     session_id: str = ""
     max_files: int = 300
     retry_failed: list[str] = Field(default_factory=list)
@@ -68,6 +69,8 @@ class RepoMeta(BaseModel):
 class LoadRepoResponse(BaseModel):
     session_id: str
     file_count: int
+    ref: str | None = None
+    commit_sha: str | None = None
     complete: bool = True
     partial: bool = False
     tree: list[TreeNode]

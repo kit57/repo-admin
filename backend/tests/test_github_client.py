@@ -203,6 +203,98 @@ class GitHubRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status, "fetched")
         self.assertIn("/docs/my%20file%23.md", requested_urls[0])
 
+    async def test_fetch_file_passes_selected_ref_to_contents_api(self):
+        class SuccessResponse:
+            status = 200
+
+            async def json(self):
+                return {"encoding": "base64", "content": ""}
+
+            def release(self):
+                pass
+
+        request_options = []
+
+        async def fake_request(*args, **kwargs):
+            request_options.append(kwargs)
+            return SuccessResponse()
+
+        session = AsyncMock()
+        with patch.object(self.client, "_request", new=fake_request):
+            result = await self.client._fetch_file(
+                session, "owner", "repo", "README.md", "feature-x"
+            )
+
+        self.assertEqual(result.status, "fetched")
+        self.assertEqual(request_options[0]["params"], {"ref": "feature-x"})
+
+    async def test_get_tree_resolves_commit_sha_for_selected_ref(self):
+        class FakeSession:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args):
+                return None
+
+        class FakeResponse:
+            status = 200
+
+            def __init__(self, data):
+                self.data = data
+
+            async def json(self):
+                return self.data
+
+        requests = []
+
+        async def fake_request(_session, _method, url, **kwargs):
+            requests.append(url)
+            if "/git/trees/" in url:
+                return FakeResponse({"tree": [{"path": "README.md", "type": "blob"}]})
+            return FakeResponse({"sha": "abc123456789"})
+
+        with (
+            patch("github_client.aiohttp.ClientSession", return_value=FakeSession()),
+            patch.object(self.client, "_request", new=fake_request),
+        ):
+            result = await self.client.get_tree("owner", "repo", "feature-x")
+
+        self.assertEqual(result.commit_sha, "abc123456789")
+        self.assertEqual([node.path for node in result.nodes], ["README.md"])
+        self.assertIn("/git/trees/feature-x?recursive=1", requests[0])
+        self.assertIn("/commits/feature-x", requests[1])
+
+    async def test_get_file_passes_selected_ref_to_contents_api(self):
+        class FakeSession:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args):
+                return None
+
+        class FakeResponse:
+            status = 200
+
+            async def json(self):
+                return {"encoding": "base64", "content": "YnJhbmNo"}
+
+        request_options = []
+
+        async def fake_request(_session, _method, _url, **kwargs):
+            request_options.append(kwargs)
+            return FakeResponse()
+
+        with (
+            patch("github_client.aiohttp.ClientSession", return_value=FakeSession()),
+            patch.object(self.client, "_request", new=fake_request),
+        ):
+            content = await self.client.get_file(
+                "owner", "repo", "README.md", "release-1"
+            )
+
+        self.assertEqual(content, "branch")
+        self.assertEqual(request_options[0]["params"], {"ref": "release-1"})
+
     async def test_get_files_can_retry_only_failed_paths(self):
         tree = [
             type("Node", (), {"path": "ok.py", "type": "blob"})(),

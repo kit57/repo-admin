@@ -6,7 +6,7 @@ import re
 import time
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import aiohttp
 
@@ -113,6 +113,11 @@ class FileIndexResult(dict):
 class TreeResult:
     nodes: list[TreeNode]
     truncated: bool = False
+    commit_sha: str | None = None
+
+
+class GitHubRefNotFound(ValueError):
+    pass
 
 
 class GitHubClient:
@@ -223,6 +228,14 @@ class GitHubClient:
             raise ValueError(f"Cannot parse GitHub URL: {url}")
         return match.group(1), match.group(2)
 
+    @staticmethod
+    def parse_ref(url: str) -> str | None:
+        """Extract a ref from a GitHub tree or blob URL."""
+        match = re.search(
+            r"github\.com/[^/]+/[^/]+?(?:\.git)?/(?:tree|blob)/([^/?#]+)", url
+        )
+        return unquote(match.group(1)) if match else None
+
     async def get_repo_meta(self, owner: str, repo: str) -> RepoMeta:
         async with aiohttp.ClientSession(
             headers=self.headers, timeout=REQUEST_TIMEOUT
@@ -327,14 +340,34 @@ class GitHubClient:
                 page += 1
         return repos
 
-    async def get_tree(self, owner: str, repo: str) -> TreeResult:
+    async def get_tree(
+        self, owner: str, repo: str, ref: str | None = None
+    ) -> TreeResult:
         """Fetch the full recursive file tree."""
-        url = f"{GITHUB_API}/repos/{owner}/{repo}/git/trees/HEAD?recursive=1"
+        resolved_ref = ref or "HEAD"
+        encoded_ref = quote(resolved_ref, safe="")
+        base_url = f"{GITHUB_API}/repos/{owner}/{repo}"
         async with aiohttp.ClientSession(
             headers=self.headers, timeout=REQUEST_TIMEOUT
         ) as session:
-            resp = await self._request(session, "GET", url)
+            resp = await self._request(
+                session,
+                "GET",
+                f"{base_url}/git/trees/{encoded_ref}?recursive=1",
+                allow_statuses=(404, 422),
+            )
+            if resp.status in (404, 422):
+                raise GitHubRefNotFound(f"GitHub ref '{resolved_ref}' was not found")
             data = await resp.json()
+            commit_resp = await self._request(
+                session,
+                "GET",
+                f"{base_url}/commits/{encoded_ref}",
+                allow_statuses=(404, 422),
+            )
+            if commit_resp.status in (404, 422):
+                raise GitHubRefNotFound(f"GitHub ref '{resolved_ref}' was not found")
+            commit_data = await commit_resp.json()
 
         nodes = []
         for item in data.get("tree", []):
@@ -348,7 +381,11 @@ class GitHubClient:
                     size=item.get("size"),
                 )
             )
-        return TreeResult(nodes=nodes, truncated=bool(data.get("truncated", False)))
+        return TreeResult(
+            nodes=nodes,
+            truncated=bool(data.get("truncated", False)),
+            commit_sha=commit_data.get("sha"),
+        )
 
     def _is_readable(self, path: str) -> bool:
         if any(skip in path.split("/") for skip in SKIP_PATHS):
@@ -362,13 +399,24 @@ class GitHubClient:
         return ext.lower() in READABLE_EXTENSIONS
 
     async def _fetch_file(
-        self, session: aiohttp.ClientSession, owner: str, repo: str, path: str
+        self,
+        session: aiohttp.ClientSession,
+        owner: str,
+        repo: str,
+        path: str,
+        ref: str | None = None,
     ) -> FileFetchResult:
         """Fetch a single file's content and preserve the fetch outcome separately from the payload."""
         encoded_path = quote(path, safe="/")
         url = f"{GITHUB_API}/repos/{owner}/{repo}/contents/{encoded_path}"
         try:
-            resp = await self._request(session, "GET", url, allow_error_status=True)
+            resp = await self._request(
+                session,
+                "GET",
+                url,
+                allow_error_status=True,
+                **({"params": {"ref": ref}} if ref else {}),
+            )
             if resp.status != 200:
                 return FileFetchResult(
                     path=path,
@@ -408,7 +456,9 @@ class GitHubClient:
                 category=category,
             )
 
-    async def get_file(self, owner: str, repo: str, path: str) -> str:
+    async def get_file(
+        self, owner: str, repo: str, path: str, ref: str | None = None
+    ) -> str:
         """Fetch one repository file by its exact tree path."""
         encoded_path = quote(path, safe="/")
         url = f"{GITHUB_API}/repos/{owner}/{repo}/contents/{encoded_path}"
@@ -416,7 +466,13 @@ class GitHubClient:
             async with aiohttp.ClientSession(
                 headers=self.headers, timeout=REQUEST_TIMEOUT
             ) as session:
-                resp = await self._request(session, "GET", url, allow_statuses=(404,))
+                resp = await self._request(
+                    session,
+                    "GET",
+                    url,
+                    allow_statuses=(404,),
+                    **({"params": {"ref": ref}} if ref else {}),
+                )
                 if resp.status == 404:
                     raise ValueError(f"GitHub could not find repository file: {path}")
                 data = await resp.json()
@@ -437,6 +493,7 @@ class GitHubClient:
         tree: list[TreeNode],
         max_files: int = 300,
         retry_failed: list[str] | None = None,
+        ref: str | None = None,
     ) -> FileIndexResult:
         """Fetch file contents concurrently and keep a summary of skipped and failed files."""
         all_readable = [
@@ -466,7 +523,9 @@ class GitHubClient:
 
         async def fetch_with_limit(session, path):
             async with semaphore:
-                return await self._fetch_file(session, owner, repo, path)
+                if ref is None:
+                    return await self._fetch_file(session, owner, repo, path)
+                return await self._fetch_file(session, owner, repo, path, ref)
 
         async with aiohttp.ClientSession(
             headers=self.headers, timeout=REQUEST_TIMEOUT

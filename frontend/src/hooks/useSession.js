@@ -11,11 +11,11 @@ export function useSession() {
   const [usage, setUsage] = useState(null);     // UsageStats for this session, from the backend
   const activeChatRequest = useRef(null);
 
-  const load = useCallback(async (url, retryFailed = []) => {
+  const load = useCallback(async (url, retryFailed = [], ref) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await loadRepo(url, sessionId, retryFailed);
+      const data = await loadRepo(url, sessionId, retryFailed, ref);
       if (repo?.meta.full_name?.toLowerCase() !== data.meta.full_name.toLowerCase()) {
         setContextFiles([]);
       }

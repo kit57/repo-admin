@@ -1,10 +1,11 @@
 const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-export async function loadRepo(url, sessionId, retryFailed = []) {
+export async function loadRepo(url, sessionId, retryFailed = [], ref) {
   const payload = { url, session_id: sessionId, max_files: 300 };
   if (retryFailed.length) {
     payload.retry_failed = retryFailed;
   }
+  if (ref) payload.ref = ref;
 
   const res = await fetch(`${BASE}/repo/load`, {
     method: "POST",

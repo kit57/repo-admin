@@ -18,7 +18,7 @@ from fastapi.responses import StreamingResponse
 import db
 import llm
 from chat_tools import CHAT_TOOLS, decode_tool_arguments, read_file
-from github_client import GitHubClient
+from github_client import GitHubClient, GitHubRefNotFound
 from llm.base import LLMEvent, ToolCall
 from models import (
     ChatRequest,
@@ -131,8 +131,11 @@ async def load_repo(req: LoadRepoRequest):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+    ref = req.ref or github.parse_ref(req.url)
     try:
-        tree_result = await github.get_tree(owner, repo_name)
+        meta = await github.get_repo_meta(owner, repo_name)
+        ref = ref or meta.default_branch
+        tree_result = await github.get_tree(owner, repo_name, ref)
         tree = tree_result.nodes
         tree_truncated = tree_result.truncated
         session_state = sessions.get(req.session_id, {})
@@ -144,6 +147,7 @@ async def load_repo(req: LoadRepoRequest):
                 tree,
                 max_files=req.max_files,
                 retry_failed=req.retry_failed,
+                ref=ref,
             )
             files = {**existing_files, **retry_files}
             previous_summary = session_state.get("indexing_summary")
@@ -182,11 +186,12 @@ async def load_repo(req: LoadRepoRequest):
                 indexing_summary = retry_summary
         else:
             files_result = await github.get_files(
-                owner, repo_name, tree, max_files=req.max_files
+                owner, repo_name, tree, max_files=req.max_files, ref=ref
             )
             files = dict(files_result)
             indexing_summary = files_result.summary
-        meta = await github.get_repo_meta(owner, repo_name)
+    except GitHubRefNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"GitHub API error: {e}")
 
@@ -195,6 +200,8 @@ async def load_repo(req: LoadRepoRequest):
     sessions[req.session_id] = {
         "owner": owner,
         "repo": repo_name,
+        "ref": ref,
+        "commit_sha": tree_result.commit_sha,
         "tree": tree,
         "tree_truncated": tree_truncated,
         "files": files,
@@ -211,6 +218,8 @@ async def load_repo(req: LoadRepoRequest):
     return LoadRepoResponse(
         session_id=req.session_id,
         file_count=len(files),
+        ref=ref,
+        commit_sha=tree_result.commit_sha,
         complete=indexing_summary.complete,
         partial=not indexing_summary.complete,
         tree=tree,
@@ -264,6 +273,7 @@ async def chat(req: ChatRequest):
                     session["owner"],
                     session["repo"],
                     path,
+                    session.get("ref"),
                 )
                 session["chunks"].extend(
                     parser.chunk_files({path: session["files"][path]})
@@ -465,7 +475,9 @@ async def _execute_chat_tool(session: dict, call: ToolCall) -> str:
         try:
             content = session["files"].get(path)
             if content is None:
-                content = await github.get_file(session["owner"], session["repo"], path)
+                content = await github.get_file(
+                    session["owner"], session["repo"], path, session.get("ref")
+                )
                 session["files"][path] = content
         except (ValueError, RuntimeError) as e:
             return f"Could not read {path}: {e}"
